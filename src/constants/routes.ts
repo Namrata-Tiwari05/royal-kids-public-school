@@ -1,0 +1,28 @@
+export const ROUTES = {
+  HOME: "/",
+  ABOUT: "/about",
+  ACADEMICS: "/academics",
+  FACILITIES: "/facilities",
+  GALLERY: "/gallery",
+  ADMISSIONS: "/admissions",
+  CONTACT: "/contact",
+  LOGIN: "/login",
+  ADMIN: {
+    LOGIN: "/admin/login",
+    DASHBOARD: "/admin/dashboard",
+    GALLERY: "/admin/gallery",
+    FACULTY: "/admin/faculty",
+    NEWS: "/admin/news",
+    ADMISSIONS: "/admin/admissions",
+    CONTACT: "/admin/contact",
+    SETTINGS: "/admin/settings",
+  },
+  USER: {
+    DASHBOARD: "/dashboard",
+    PROFILE: "/profile",
+    STATUS: "/dashboard",
+    NOTIFICATIONS: "/notifications",
+    SCHOOL_INFO: "/school-info",
+    CONTACT: "/contact-school",
+  },
+};

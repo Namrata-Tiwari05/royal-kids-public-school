@@ -1,80 +1,21 @@
 import React, { useState, useEffect, useMemo, useRef } from "react";
 import { motion, AnimatePresence, useMotionValue, useTransform } from "framer-motion";
-import { ChevronLeft, ChevronRight, GraduationCap, Briefcase } from "lucide-react";
-import faculty1 from "@/assets/images/faculty-1.png";
-import faculty2 from "@/assets/images/faculty-2.png";
-import faculty3 from "@/assets/images/faculty-3.png";
-import faculty4 from "@/assets/images/faculty-4.png";
-import faculty5 from "@/assets/images/faculty-5.png";
-import faculty6 from "@/assets/images/faculty-6.png";
+import { ChevronLeft, ChevronRight, GraduationCap, Briefcase, Loader2 } from "lucide-react";
 import { SafeImage } from "../ui/SafeImage";
+import { facultyService } from "@/services/facultyService";
 
 interface Faculty {
-  id: number;
+  id: string | number;
   name: string;
   designation: string;
   qualification: string;
   experience: string;
   bio: string;
   image: string;
+  imageUrl?: string;
+  thumbnailUrl?: string;
+  img?: string;
 }
-
-const facultyMembers: Faculty[] = [
-  {
-    id: 1,
-    name: "Dr. Rajesh Sharma",
-    designation: "Principal",
-    qualification: "M.Ed, PhD",
-    experience: "15+ Years Experience",
-    bio: "Education is not the filling of a pail, but the lighting of a fire. We aim to inspire a lifelong journey of learning and discovery in every student.",
-    image: faculty1,
-  },
-  {
-    id: 2,
-    name: "Priya Verma",
-    designation: "Senior Mathematics Teacher",
-    qualification: "M.Sc Mathematics",
-    experience: "10+ Years Experience",
-    bio: "Math is not about numbers or formulas; it's about logic and patterns. When students learn to think logically, they can solve any puzzle in life.",
-    image: faculty2,
-  },
-  {
-    id: 3,
-    name: "Anjali Singh",
-    designation: "Science Faculty",
-    qualification: "M.Sc Physics",
-    experience: "8+ Years Experience",
-    bio: "Science is a way of thinking much more than it is a body of knowledge. My mission is to keep their curiosity alive and help them explore the 'why' behind everything.",
-    image: faculty3,
-  },
-  {
-    id: 4,
-    name: "Rohit Gupta",
-    designation: "Computer Science Faculty",
-    qualification: "MCA",
-    experience: "7+ Years Experience",
-    bio: "Technology is a powerful tool to change the world. I teach coding not just as a technical skill, but as a language for creative problem-solving and critical thinking.",
-    image: faculty4,
-  },
-  {
-    id: 5,
-    name: "Neha Mishra",
-    designation: "English Faculty",
-    qualification: "M.A English",
-    experience: "9+ Years Experience",
-    bio: "A book is a device to ignite the imagination. Through language and literature, I strive to empower our children to communicate their unique voices clearly and confidently.",
-    image: faculty5,
-  },
-  {
-    id: 6,
-    name: "Amit Tiwari",
-    designation: "Sports Coordinator",
-    qualification: "B.P.Ed",
-    experience: "12+ Years Experience",
-    bio: "Sports teach us character, discipline, and resilience. Winning is great, but learning how to rise after a fall is the ultimate lesson of physical education.",
-    image: faculty6,
-  },
-];
 
 const detailContainerVariants = {
   hidden: { opacity: 0 },
@@ -316,7 +257,7 @@ function FacultyCard({ faculty, isActive, offset, isMobile, onClick }: FacultyCa
             : undefined
       }
       transition={transitionConfig}
-      className={`absolute w-[220px] h-[320px] md:w-[280px] md:h-[400px] rounded-2xl cursor-pointer overflow-hidden select-none border backdrop-blur-md transition-shadow duration-500
+      className={`absolute w-[220px] h-[320px] md:w-[280px] md:h-[400px] rounded-2xl cursor-pointer overflow-hidden select-none border backdrop-blur-md transition-shadow duration-500 touch-pan-y overscroll-x-contain
         ${
           isActive
             ? "shadow-[0_25px_60px_-15px_oklch(0.18_0.05_265/0.25)] md:shadow-[var(--shadow-luxury)] border-gold/40 bg-card/90"
@@ -342,7 +283,7 @@ function FacultyCard({ faculty, isActive, offset, isMobile, onClick }: FacultyCa
           className="absolute inset-0 w-full h-full"
         >
           <SafeImage
-            src={faculty.image}
+            src={faculty.thumbnailUrl || faculty.imageUrl || faculty.image || faculty.img || ""}
             alt={faculty.name}
             className="w-full h-full object-cover"
             aspectRatio="w-full h-full"
@@ -362,7 +303,7 @@ function FacultyCard({ faculty, isActive, offset, isMobile, onClick }: FacultyCa
             {faculty.name}
           </h3>
           <p className="text-gold/90 text-[10px] md:text-xs uppercase tracking-widest mt-1.5 font-semibold">
-            {faculty.designation}
+            {memberDesignationShortener(faculty.designation)}
           </p>
         </motion.div>
       </div>
@@ -370,8 +311,24 @@ function FacultyCard({ faculty, isActive, offset, isMobile, onClick }: FacultyCa
   );
 }
 
-export function FacultyShowcaseSection() {
+// Helper to keep styling compact
+function memberDesignationShortener(desig: string) {
+  if (desig.length > 28) {
+    return desig.slice(0, 26) + "...";
+  }
+  return desig;
+}
+
+interface FacultyShowcaseSectionProps {
+  faculty?: any[];
+  loading?: boolean;
+}
+
+export function FacultyShowcaseSection({ faculty, loading: parentLoading }: FacultyShowcaseSectionProps = {}) {
   const [activeIndex, setActiveIndex] = useState(0);
+  const [dbFaculty, setDbFaculty] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+
   const [windowWidth, setWindowWidth] = useState(
     typeof window !== "undefined" ? window.innerWidth : 1200,
   );
@@ -388,16 +345,84 @@ export function FacultyShowcaseSection() {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
+  // Sync props or fetch fallback
+  useEffect(() => {
+    if (faculty !== undefined) {
+      setDbFaculty(faculty);
+      setLoading(parentLoading !== undefined ? parentLoading : false);
+    } else {
+      async function loadFaculty() {
+        try {
+          const data = await facultyService.getFaculty(false);
+          setDbFaculty(data);
+        } catch (error) {
+          console.error("Failed to load faculty details", error);
+        } finally {
+          setLoading(false);
+        }
+      }
+      loadFaculty();
+    }
+  }, [faculty, parentLoading]);
+
+  const activeFacultyMembers = useMemo(() => {
+    const firestoreFaculty = dbFaculty.map((item: any) => ({
+      id: item.id,
+      name: item.name,
+      designation: item.designation,
+      qualification: item.qualification,
+      experience: item.experience,
+      bio: item.bio || "",
+      image: item.thumbnailUrl || item.imageUrl || item.image || item.img || "",
+      thumbnailUrl: item.thumbnailUrl,
+      imageUrl: item.imageUrl,
+      img: item.img,
+      status: item.status || "active",
+    }));
+
+    const activeOnly = firestoreFaculty.filter((item: any) => item.status === "active");
+
+    // Deduplicate duplicate records (same name and image)
+    const unique: any[] = [];
+    activeOnly.forEach((item) => {
+      if (!unique.some((u) => u.name.toLowerCase() === item.name.toLowerCase() && u.image === item.image)) {
+        unique.push(item);
+      }
+    });
+
+    // Pad to minimum of 5 items to keep the carousel scrolling correctly
+    if (unique.length > 0 && unique.length < 5) {
+      const padded = [...unique];
+      while (padded.length < 5) {
+        padded.push(...unique.map((f, i) => ({ ...f, id: `${f.id}_pad_${padded.length}_${i}` })));
+      }
+      return padded.slice(0, 5);
+    }
+
+    return unique;
+  }, [dbFaculty]);
+
   const isMobile = useMemo(() => windowWidth < 768, [windowWidth]);
 
-  const activeFaculty = useMemo(() => facultyMembers[activeIndex], [activeIndex]);
+  const activeFaculty = useMemo(() => {
+    return activeFacultyMembers[activeIndex] || activeFacultyMembers[0] || {};
+  }, [activeIndex, activeFacultyMembers]);
+
+  // Handle bounds checks if list changes size
+  useEffect(() => {
+    if (activeIndex >= activeFacultyMembers.length) {
+      setActiveIndex(0);
+    }
+  }, [activeFacultyMembers.length, activeIndex]);
 
   const handleNext = () => {
-    setActiveIndex((prev) => (prev + 1) % facultyMembers.length);
+    if (activeFacultyMembers.length === 0) return;
+    setActiveIndex((prev) => (prev + 1) % activeFacultyMembers.length);
   };
 
   const handlePrev = () => {
-    setActiveIndex((prev) => (prev - 1 + facultyMembers.length) % facultyMembers.length);
+    if (activeFacultyMembers.length === 0) return;
+    setActiveIndex((prev) => (prev - 1 + activeFacultyMembers.length) % activeFacultyMembers.length);
   };
 
   const handleSelect = (index: number) => {
@@ -481,14 +506,14 @@ export function FacultyShowcaseSection() {
   }, []);
 
   useEffect(() => {
-    if (isPaused || userInteracted) return;
+    if (isPaused || userInteracted || activeFacultyMembers.length <= 1) return;
 
     const timer = setInterval(() => {
       handleNext();
     }, 5000);
 
     return () => clearInterval(timer);
-  }, [isPaused, userInteracted]);
+  }, [isPaused, userInteracted, activeFacultyMembers.length]);
 
   return (
     <section
@@ -527,7 +552,7 @@ export function FacultyShowcaseSection() {
             ref={carouselRef}
             drag="x"
             dragConstraints={{ left: 0, right: 0 }}
-            dragElastic={0.35}
+            dragElastic={1}
             onDragStart={recordInteraction}
             onDragEnd={(event, info) => {
               const swipeThreshold = 50;
@@ -538,115 +563,175 @@ export function FacultyShowcaseSection() {
                 handleManualPrev();
               }
             }}
-            className="absolute w-full max-w-[800px] h-full flex items-center justify-center cursor-grab active:cursor-grabbing z-10"
+            className="absolute w-full max-w-[800px] h-full flex items-center justify-center cursor-grab active:cursor-grabbing z-10 touch-pan-y overscroll-x-contain"
           >
-            {facultyMembers.map((faculty, index) => {
-              let offset = index - activeIndex;
+            {loading ? (
+              <>
+                <motion.div
+                  style={{
+                    originX: 0.5,
+                    originY: 0.5,
+                    pointerEvents: "none" as const,
+                  }}
+                  animate={getVariants(0, isMobile)}
+                  className="absolute w-[220px] h-[320px] md:w-[280px] md:h-[400px] rounded-2xl overflow-hidden select-none border border-gold/40 bg-card/90 shadow-luxury animate-pulse"
+                >
+                  <div className="w-full h-full bg-navy-deep/20 flex flex-col justify-end p-5">
+                    <div className="h-5 w-3/4 bg-white/20 rounded mb-2 mx-auto" />
+                    <div className="h-3 w-1/2 bg-gold/30 rounded mx-auto" />
+                  </div>
+                </motion.div>
+                <motion.div
+                  style={{
+                    originX: 0.5,
+                    originY: 0.5,
+                    pointerEvents: "none" as const,
+                  }}
+                  animate={getVariants(1, isMobile)}
+                  className="absolute w-[220px] h-[320px] md:w-[280px] md:h-[400px] rounded-2xl overflow-hidden select-none border border-border/40 bg-card/60 opacity-60 animate-pulse"
+                >
+                  <div className="w-full h-full bg-navy-deep/10" />
+                </motion.div>
+                <motion.div
+                  style={{
+                    originX: 0.5,
+                    originY: 0.5,
+                    pointerEvents: "none" as const,
+                  }}
+                  animate={getVariants(-1, isMobile)}
+                  className="absolute w-[220px] h-[320px] md:w-[280px] md:h-[400px] rounded-2xl overflow-hidden select-none border border-border/40 bg-card/60 opacity-60 animate-pulse"
+                >
+                  <div className="w-full h-full bg-navy-deep/10" />
+                </motion.div>
+              </>
+            ) : (
+              activeFacultyMembers.map((faculty, index) => {
+                let offset = index - activeIndex;
 
-              const length = facultyMembers.length;
-              if (offset < -length / 2) offset += length;
-              if (offset > length / 2) offset -= length;
+                const length = activeFacultyMembers.length;
+                if (offset < -length / 2) offset += length;
+                if (offset > length / 2) offset -= length;
 
-              return (
-                <FacultyCard
-                  key={faculty.id}
-                  faculty={faculty}
-                  isActive={index === activeIndex}
-                  offset={offset}
-                  isMobile={isMobile}
-                  onClick={() => handleManualSelect(index)}
-                />
-              );
-            })}
+                return (
+                  <FacultyCard
+                    key={faculty.id}
+                    faculty={faculty}
+                    isActive={index === activeIndex}
+                    offset={offset}
+                    isMobile={isMobile}
+                    onClick={() => handleManualSelect(index)}
+                  />
+                );
+              })
+            )}
           </motion.div>
         </div>
 
         <div className="flex flex-col items-center gap-6 mt-4">
-          <div className="flex items-center gap-4">
-            <button
-              onClick={handleManualPrev}
-              className="flex h-12 w-12 items-center justify-center rounded-full border border-gold/30 bg-card/65 backdrop-blur-md text-navy-deep transition-all duration-300 hover:bg-gold hover:text-white hover:border-gold hover:shadow-[0_8px_20px_-6px_oklch(0.78_0.14_85/0.4)] cursor-pointer"
-              aria-label="Previous faculty member"
-            >
-              <ChevronLeft className="h-5 w-5" />
-            </button>
-
-            <div className="flex items-center gap-2">
-              {facultyMembers.map((_, index) => (
-                <button
-                  key={index}
-                  onClick={() => handleManualSelect(index)}
-                  className={`h-2 rounded-full transition-all duration-500 cursor-pointer ${
-                    index === activeIndex ? "w-8 bg-gold" : "w-2 bg-gold/30 hover:bg-gold/60"
-                  }`}
-                  aria-label={`Go to faculty slide ${index + 1}`}
-                />
-              ))}
-            </div>
-
-            <button
-              onClick={handleManualNext}
-              className="flex h-12 w-12 items-center justify-center rounded-full border border-gold/30 bg-card/65 backdrop-blur-md text-navy-deep transition-all duration-300 hover:bg-gold hover:text-white hover:border-gold hover:shadow-[0_8px_20px_-6px_oklch(0.78_0.14_85/0.4)] cursor-pointer"
-              aria-label="Next faculty member"
-            >
-              <ChevronRight className="h-5 w-5" />
-            </button>
-          </div>
-
-          <div className="w-full max-w-2xl mt-2 px-4">
-            <AnimatePresence mode="wait">
-              <motion.div
-                key={activeIndex}
-                variants={detailContainerVariants}
-                initial="hidden"
-                animate="visible"
-                exit="exit"
-                className="relative overflow-hidden rounded-3xl border border-gold/15 bg-card/60 backdrop-blur-md p-6 md:p-8 text-center shadow-[0_20px_50px_-20px_oklch(0.18_0.05_265/0.08)] min-h-[290px] sm:min-h-[240px] md:min-h-[220px]"
+          {!loading && (
+            <div className="flex items-center gap-4">
+              <button
+                onClick={handleManualPrev}
+                className="flex h-12 w-12 items-center justify-center rounded-full border border-gold/30 bg-card/65 backdrop-blur-md text-navy-deep transition-all duration-300 hover:bg-gold hover:text-white hover:border-gold hover:shadow-[0_8px_20px_-6px_oklch(0.78_0.14_85/0.4)] cursor-pointer"
+                aria-label="Previous faculty member"
               >
+                <ChevronLeft className="h-5 w-5" />
+              </button>
+
+              <div className="flex items-center gap-2">
+                {activeFacultyMembers.map((_, index) => (
+                  <button
+                    key={index}
+                    onClick={() => handleManualSelect(index)}
+                    className={`h-2 rounded-full transition-all duration-500 cursor-pointer ${
+                      index === activeIndex ? "w-8 bg-gold" : "w-2 bg-gold/30 hover:bg-gold/60"
+                    }`}
+                    aria-label={`Go to faculty slide ${index + 1}`}
+                  />
+                ))}
+              </div>
+
+              <button
+                onClick={handleManualNext}
+                className="flex h-12 w-12 items-center justify-center rounded-full border border-gold/30 bg-card/65 backdrop-blur-md text-navy-deep transition-all duration-300 hover:bg-gold hover:text-white hover:border-gold hover:shadow-[0_8px_20px_-6px_oklch(0.78_0.14_85/0.4)] cursor-pointer"
+                aria-label="Next faculty member"
+              >
+                <ChevronRight className="h-5 w-5" />
+              </button>
+            </div>
+          )}
+
+          {loading ? (
+            <div className="w-full max-w-2xl mt-2 px-4 animate-pulse">
+              <div className="relative overflow-hidden rounded-3xl border border-gold/15 bg-card/60 backdrop-blur-md p-6 md:p-8 text-center shadow-[0_20px_50px_-20px_oklch(0.18_0.05_265/0.08)] min-h-[290px] sm:min-h-[240px] md:min-h-[220px]">
                 <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-gold/8 via-transparent to-transparent pointer-events-none" />
-
-                <motion.h4
-                  variants={detailItemVariants}
-                  className="font-display text-2xl md:text-3xl font-medium text-navy-deep tracking-wide"
-                >
-                  {activeFaculty.name}
-                </motion.h4>
-
-                <motion.p
-                  variants={detailItemVariants}
-                  className="text-gold font-semibold uppercase tracking-widest text-[11px] md:text-xs mt-2"
-                >
-                  {activeFaculty.designation}
-                </motion.p>
-
+                <div className="h-8 w-48 bg-navy-deep/20 rounded mx-auto mb-3" />
+                <div className="h-4 w-32 bg-gold/20 rounded mx-auto mb-6" />
+                <div className="flex justify-center gap-4 mb-6">
+                  <div className="h-6 w-28 bg-secondary/80 rounded-full animate-pulse" />
+                  <div className="h-6 w-28 bg-secondary/80 rounded-full animate-pulse" />
+                </div>
+                <div className="w-16 h-0.5 bg-gold/30 mx-auto my-5" />
+                <div className="h-4 w-5/6 bg-muted-foreground/20 rounded mx-auto mb-2 animate-pulse" />
+                <div className="h-4 w-4/6 bg-muted-foreground/20 rounded mx-auto animate-pulse" />
+              </div>
+            </div>
+          ) : activeFaculty && activeFaculty.name ? (
+            <div className="w-full max-w-2xl mt-2 px-4">
+              <AnimatePresence mode="wait">
                 <motion.div
-                  variants={detailItemVariants}
-                  className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 mt-5 text-[11px] md:text-xs font-semibold text-muted-foreground uppercase tracking-wider"
+                  key={activeIndex}
+                  variants={detailContainerVariants}
+                  initial="hidden"
+                  animate="visible"
+                  exit="exit"
+                  className="relative overflow-hidden rounded-3xl border border-gold/15 bg-card/60 backdrop-blur-md p-6 md:p-8 text-center shadow-[0_20px_50px_-20px_oklch(0.18_0.05_265/0.08)] min-h-[290px] sm:min-h-[240px] md:min-h-[220px]"
                 >
-                  <span className="flex items-center gap-1.5 bg-secondary/80 px-3 py-1 rounded-full border border-border/50">
-                    <GraduationCap className="h-4 w-4 text-gold" />
-                    {activeFaculty.qualification}
-                  </span>
-                  <span className="flex items-center gap-1.5 bg-secondary/80 px-3 py-1 rounded-full border border-border/50">
-                    <Briefcase className="h-4 w-4 text-gold" />
-                    {activeFaculty.experience}
-                  </span>
+                  <div className="absolute inset-0 bg-[radial-gradient(circle_at_top,_var(--tw-gradient-stops))] from-gold/8 via-transparent to-transparent pointer-events-none" />
+
+                  <motion.h4
+                    variants={detailItemVariants}
+                    className="font-display text-2xl md:text-3xl font-medium text-navy-deep tracking-wide"
+                  >
+                    {activeFaculty.name}
+                  </motion.h4>
+
+                  <motion.p
+                    variants={detailItemVariants}
+                    className="text-gold font-semibold uppercase tracking-widest text-[11px] md:text-xs mt-2"
+                  >
+                    {activeFaculty.designation}
+                  </motion.p>
+
+                  <motion.div
+                    variants={detailItemVariants}
+                    className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 mt-5 text-[11px] md:text-xs font-semibold text-muted-foreground uppercase tracking-wider"
+                  >
+                    <span className="flex items-center gap-1.5 bg-secondary/80 px-3 py-1 rounded-full border border-border/50">
+                      <GraduationCap className="h-4 w-4 text-gold" />
+                      {activeFaculty.qualification}
+                    </span>
+                    <span className="flex items-center gap-1.5 bg-secondary/80 px-3 py-1 rounded-full border border-border/50">
+                      <Briefcase className="h-4 w-4 text-gold" />
+                      {activeFaculty.experience}
+                    </span>
+                  </motion.div>
+
+                  <motion.div
+                    variants={detailItemVariants}
+                    className="w-16 h-0.5 bg-gold/30 mx-auto my-5"
+                  />
+
+                  <motion.p
+                    variants={detailItemVariants}
+                    className="text-sm md:text-base leading-relaxed text-muted-foreground max-w-xl mx-auto italic font-sans"
+                  >
+                    "{activeFaculty.bio}"
+                  </motion.p>
                 </motion.div>
-
-                <motion.div
-                  variants={detailItemVariants}
-                  className="w-16 h-0.5 bg-gold/30 mx-auto my-5"
-                />
-
-                <motion.p
-                  variants={detailItemVariants}
-                  className="text-sm md:text-base leading-relaxed text-muted-foreground max-w-xl mx-auto italic font-sans"
-                >
-                  "{activeFaculty.bio}"
-                </motion.p>
-              </motion.div>
-            </AnimatePresence>
-          </div>
+              </AnimatePresence>
+            </div>
+          ) : null}
         </div>
       </motion.div>
     </section>

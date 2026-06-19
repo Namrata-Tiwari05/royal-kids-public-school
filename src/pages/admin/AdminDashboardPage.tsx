@@ -16,6 +16,7 @@ import { contactService } from "@/services/contactService";
 import { facultyService } from "@/services/facultyService";
 import { galleryService } from "@/services/galleryService";
 import { newsService } from "@/services/newsService";
+import { seedDatabaseIfNeeded } from "@/services/seedingService";
 
 export function AdminDashboardPage() {
   const [counts, setCounts] = useState({
@@ -32,6 +33,12 @@ export function AdminDashboardPage() {
   useEffect(() => {
     async function loadDashboardData() {
       try {
+        try {
+          await seedDatabaseIfNeeded();
+        } catch (seedingError) {
+          console.error("Database seeding during dashboard load failed:", seedingError);
+        }
+
         const [admissions, messages, faculty, gallery, news] = await Promise.all([
           admissionService.getAdmissions(),
           contactService.getMessages(),

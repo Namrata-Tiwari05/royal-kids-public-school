@@ -1,43 +1,15 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 import { Navbar } from "@/components/layout/Navbar";
 import { Footer } from "@/components/layout/Footer";
 import { motion, AnimatePresence } from "framer-motion";
-import { ChevronLeft, ChevronRight, X, ZoomIn, Info } from "lucide-react";
+import { ChevronLeft, ChevronRight, X, ZoomIn, Info, Loader2 } from "lucide-react";
 
-import gallery1 from "@/assets/images/gallery-1.jpg";
-import gallery2 from "@/assets/images/gallery-2.jpg";
-import gallery3 from "@/assets/images/gallery-3.jpg";
-import gallery4 from "@/assets/images/gallery-4.jpg";
-import facilityLab from "@/assets/images/facility-lab.jpg";
-import facilitySports from "@/assets/images/facility-sports.jpg";
 import { SafeImage } from "@/components/ui/SafeImage";
-
-// Import all newly downloaded local gallery assets
-import galleryAnnualKindergartenDance from "@/assets/images/gallery-annual-kindergarten-dance.jpg";
-import galleryAnnualChoir from "@/assets/images/gallery-annual-choir.jpg";
-import galleryAnnualFolkDance from "@/assets/images/gallery-annual-folk-dance.jpg";
-import galleryAnnualInstrumental from "@/assets/images/gallery-annual-instrumental.jpg";
-import galleryAnnualLighting from "@/assets/images/gallery-annual-lighting.jpg";
-
-import gallerySportsSprint from "@/assets/images/gallery-sports-sprint.jpg";
-import gallerySportsRelay from "@/assets/images/gallery-sports-relay.jpg";
-import gallerySportsMedalists from "@/assets/images/gallery-sports-medalists.jpg";
-import gallerySportsFootball from "@/assets/images/gallery-sports-football.jpg";
-import gallerySportsTugofwar from "@/assets/images/gallery-sports-tugofwar.jpg";
-
-import galleryScienceEnergy from "@/assets/images/gallery-science-energy.jpg";
-import galleryScienceReactivity from "@/assets/images/gallery-science-reactivity.jpg";
-import galleryScienceCircuits from "@/assets/images/gallery-science-circuits.jpg";
-import galleryScienceMicroscope from "@/assets/images/gallery-science-microscope.jpg";
-import galleryScienceSpace from "@/assets/images/gallery-science-space.jpg";
-
-import galleryArtClay from "@/assets/images/gallery-art-clay.jpg";
-import galleryArtOrigami from "@/assets/images/gallery-art-origami.jpg";
-import galleryArtExhibits from "@/assets/images/gallery-art-exhibits.jpg";
-import galleryArtMurals from "@/assets/images/gallery-art-murals.jpg";
+import { galleryService } from "@/services/galleryService";
 
 interface GalleryItem {
   img: string;
+  fullImg: string;
   title: string;
   desc: string;
 }
@@ -50,160 +22,102 @@ interface Category {
 }
 
 export function GalleryPage() {
+  const [dbImages, setDbImages] = useState<any[]>([]);
+  const [lastDoc, setLastDoc] = useState<any>(null);
+  const [hasMore, setHasMore] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+
+  useEffect(() => {
+    loadGallery(true);
+  }, []);
+
+  async function loadGallery(reset = false) {
+    try {
+      if (reset) {
+        setLoading(true);
+      } else {
+        setLoadingMore(true);
+      }
+      const pageSize = 12;
+      const res = await galleryService.getImagesPaginated(pageSize, reset ? null : lastDoc, false);
+
+      if (reset) {
+        setDbImages(res.items);
+      } else {
+        setDbImages((prev) => [...prev, ...res.items]);
+      }
+      setLastDoc(res.lastDoc);
+      setHasMore(res.items.length === pageSize);
+    } catch (error) {
+      console.error("Failed to load gallery content from Firestore", error);
+    } finally {
+      setLoading(false);
+      setLoadingMore(false);
+    }
+  }
+
+  const mapTagToCategoryId = (tag: string): string => {
+    const t = (tag || "").toLowerCase();
+    if (t === "annual day" || t === "annual" || t === "performance" || t === "milestones") return "annual";
+    if (t === "sports" || t === "athletics") return "sports";
+    if (t === "science" || t === "innovation" || t === "academics") return "science";
+    return "art";
+  };
+
+  // Helper to query and format category items
+  const getCategoryItems = (categoryId: string) => {
+    const firestoreItems = dbImages
+      .filter((i: any) => i.status === "active" && mapTagToCategoryId(i.tag) === categoryId)
+      .map((i: any) => ({
+        img: i.thumbnailUrl || i.imageUrl || i.image || i.img || "",
+        fullImg: i.thumbnailUrl || i.imageUrl || i.image || i.img || "",
+        title: i.title,
+        desc: i.desc || i.title || "",
+        status: i.status || "active",
+      }));
+
+    const activeOnly = firestoreItems.filter((item: any) => item.status === "active");
+
+    // Deduplicate duplicate records (same title and image)
+    const unique: any[] = [];
+    activeOnly.forEach((item) => {
+      if (!unique.some((u) => u.title.toLowerCase() === item.title.toLowerCase() && u.img === item.img)) {
+        unique.push(item);
+      }
+    });
+
+    return unique;
+  };
+
+  // Construct categories based on fetched DB items
   const categories: Category[] = [
     {
       id: "annual",
       name: "Annual Day Celebrations",
-      description:
-        "Moments of dance, drama, choir, and cultural excellence from our annual stage events.",
-      items: [
-        {
-          img: gallery3,
-          title: "Cultural Drama Act",
-          desc: "Middle school students performing the annual stage play.",
-        },
-        {
-          img: galleryAnnualKindergartenDance,
-          title: "Kindergarten Dance Recital",
-          desc: "Pre-primary children performing their welcome dance.",
-        },
-        {
-          img: galleryAnnualChoir,
-          title: "Annual Choir Anthem",
-          desc: "The school choir singing the welcoming anthem.",
-        },
-        {
-          img: galleryAnnualFolkDance,
-          title: "Traditional Folk Dance",
-          desc: "Celebrating national heritage through traditional attire.",
-        },
-        {
-          img: galleryAnnualInstrumental,
-          title: "Instrumental Performance",
-          desc: "Violin and keyboard group ensemble performances.",
-        },
-        {
-          img: galleryAnnualLighting,
-          title: "Annual Day Lighting Ceremony",
-          desc: "Inauguration ceremony with parent governing committee.",
-        },
-      ],
+      description: "Moments of dance, drama, choir, and cultural excellence from our annual stage events.",
+      items: getCategoryItems("annual"),
     },
     {
       id: "sports",
       name: "Sports Day & Athletics",
       description: "High-energy athletic races, house tournaments, and football championships.",
-      items: [
-        {
-          img: facilitySports,
-          title: "Grand Athletics Field",
-          desc: "Our 12-acre sports arena set up for the track championship.",
-        },
-        {
-          img: gallerySportsSprint,
-          title: "100-Meter Junior Sprint",
-          desc: "Students racing towards the finish line in track events.",
-        },
-        {
-          img: gallerySportsRelay,
-          title: "Relay Championship Final",
-          desc: "Excellent team coordination and handoffs on the track.",
-        },
-        {
-          img: gallerySportsMedalists,
-          title: "Victory Gold Medalists",
-          desc: "Celebrating our junior category house champions.",
-        },
-        {
-          img: gallerySportsFootball,
-          title: "Inter-House Football Cup",
-          desc: "Middle school final match of the junior soccer league.",
-        },
-        {
-          img: gallerySportsTugofwar,
-          title: "Tug of War Challenge",
-          desc: "House teams competing in strength and synchronization.",
-        },
-      ],
+      items: getCategoryItems("sports"),
     },
     {
       id: "science",
       name: "Science & STEAM Exhibition",
-      description:
-        "Robotics arm controls, safe chemical volcano experiments, and biological discoveries.",
-      items: [
-        {
-          img: facilityLab,
-          title: "Robotics & STEM Labs",
-          desc: "Working electronic models designed by middle school students.",
-        },
-        {
-          img: galleryScienceEnergy,
-          title: "Sustainable Green Energy Display",
-          desc: "Wind turbine and solar cell school exhibition projects.",
-        },
-        {
-          img: galleryScienceReactivity,
-          title: "Chemical Reactivity Beakers",
-          desc: "Exploring chemical solutions under lab teacher supervision.",
-        },
-        {
-          img: galleryScienceCircuits,
-          title: "Arduino Circuits Automation",
-          desc: "Programming light triggers and sensory responses.",
-        },
-        {
-          img: galleryScienceMicroscope,
-          title: "Plant Cells Under Microscope",
-          desc: "Examining microscopic biological structures.",
-        },
-        {
-          img: galleryScienceSpace,
-          title: "Space & Rocket Launch Models",
-          desc: "Interactive solar system and water-pressure rockets.",
-        },
-      ],
+      description: "Robotics arm controls, safe chemical volcano experiments, and biological discoveries.",
+      items: getCategoryItems("science"),
     },
     {
       id: "art",
       name: "Art & Creativity Studio",
       description: "Acrylic painting classes, clay modeling works, and paper-craft murals.",
-      items: [
-        {
-          img: gallery1,
-          title: "Canvas Painting Workshop",
-          desc: "Exploring acrylic painting techniques and color theory.",
-        },
-        {
-          img: galleryArtClay,
-          title: "Clay Modeling & Sculptures",
-          desc: "Pottery and figures hand-made by primary students.",
-        },
-        {
-          img: galleryArtOrigami,
-          title: "Origami & Paper Crafts",
-          desc: "Paper folding art, modular structures, and design drafts.",
-        },
-        {
-          img: galleryArtExhibits,
-          title: "Recycled Board Exhibits",
-          desc: "Transforming household waste into creative model showpieces.",
-        },
-        {
-          img: galleryArtMurals,
-          title: "Wall Murals Paint Project",
-          desc: "Group mural designs decorating the school corridors.",
-        },
-        {
-          img: gallery2,
-          title: "Preschool Craft Work",
-          desc: "Finger paintings, leaf patterns, and basic drawings.",
-        },
-      ],
+      items: getCategoryItems("art"),
     },
   ];
 
-  // Carousel refs for scrolling
   const carouselRefs: Record<string, React.RefObject<HTMLDivElement | null>> = {
     annual: useRef<HTMLDivElement>(null),
     sports: useRef<HTMLDivElement>(null),
@@ -211,7 +125,6 @@ export function GalleryPage() {
     art: useRef<HTMLDivElement>(null),
   };
 
-  // Lightbox and View More states
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
   const [lightboxImages, setLightboxImages] = useState<GalleryItem[]>([]);
   const [viewMoreCategory, setViewMoreCategory] = useState<Category | null>(null);
@@ -225,6 +138,48 @@ export function GalleryPage() {
         behavior: "smooth",
       });
     }
+  };
+
+  const handleDragStart = (id: string) => (e: React.MouseEvent<HTMLDivElement>) => {
+    const container = carouselRefs[id]?.current;
+    if (!container) return;
+
+    // Only drag with left mouse click
+    if (e.button !== 0) return;
+
+    const startX = e.pageX - container.offsetLeft;
+    const scrollLeft = container.scrollLeft;
+    let isMoved = false;
+
+    const handleMouseMove = (moveEvent: MouseEvent) => {
+      const x = moveEvent.pageX - container.offsetLeft;
+      const walk = (x - startX) * 1.5; // Drag speed multiplier
+      if (Math.abs(x - startX) > 5) {
+        isMoved = true;
+        container.style.scrollBehavior = "auto"; // Disable smooth scroll while dragging
+        container.style.cursor = "grabbing";
+      }
+      container.scrollLeft = scrollLeft - walk;
+    };
+
+    const handleMouseUp = () => {
+      document.removeEventListener("mousemove", handleMouseMove);
+      document.removeEventListener("mouseup", handleMouseUp);
+      container.style.scrollBehavior = "smooth";
+      container.style.cursor = "grab";
+
+      if (isMoved) {
+        const preventClick = (clickEvent: MouseEvent) => {
+          clickEvent.preventDefault();
+          clickEvent.stopPropagation();
+          document.removeEventListener("click", preventClick, true);
+        };
+        document.addEventListener("click", preventClick, true);
+      }
+    };
+
+    document.addEventListener("mousemove", handleMouseMove);
+    document.addEventListener("mouseup", handleMouseUp);
   };
 
   const openLightbox = (images: GalleryItem[], index: number) => {
@@ -278,7 +233,7 @@ export function GalleryPage() {
         </div>
       </section>
 
-      {/* Categories Showcase with Horizontal Scrolling */}
+      {/* Categories Showcase */}
       <section className="py-20 bg-ivory overflow-hidden">
         <div className="mx-auto max-w-7xl px-6 lg:px-10 space-y-20">
           {categories.map((category) => (
@@ -321,7 +276,8 @@ export function GalleryPage() {
               <div className="relative">
                 <div
                   ref={carouselRefs[category.id]}
-                  className="flex overflow-x-auto gap-6 py-4 px-2 scrollbar-none select-none scroll-smooth"
+                  onMouseDown={handleDragStart(category.id)}
+                  className="flex overflow-x-auto gap-6 py-4 px-2 scrollbar-none select-none scroll-smooth cursor-grab active:cursor-grabbing"
                   style={{ scrollbarWidth: "none", msOverflowStyle: "none" }}
                 >
                   {category.items.map((item, idx) => (
@@ -332,7 +288,7 @@ export function GalleryPage() {
                       onClick={() => openLightbox(category.items, idx)}
                       className="group relative flex-none w-[280px] sm:w-[320px] aspect-[4/3] overflow-hidden rounded-2xl border border-white/20 bg-card hover:shadow-[0_20px_45px_rgba(28,25,56,0.15)] transition-all duration-500 cursor-pointer"
                     >
-                      {/* Photo */}
+                      {/* Photo (uses thumbnailUrl for previews) */}
                       <SafeImage
                         src={item.img}
                         alt={item.title}
@@ -342,7 +298,7 @@ export function GalleryPage() {
                       {/* Rich Overlay */}
                       <div className="absolute inset-0 bg-gradient-to-t from-navy-deep/90 via-navy-deep/30 to-transparent transition-opacity duration-500 group-hover:via-navy-deep/45" />
 
-                      {/* Content (Slides up slightly on hover) */}
+                      {/* Content */}
                       <div className="absolute inset-x-0 bottom-0 p-5 text-left transition-transform duration-500 group-hover:translate-y-[-2px]">
                         <div className="flex items-center gap-2">
                           <ZoomIn className="h-3.5 w-3.5 text-gold opacity-0 group-hover:opacity-100 transition-opacity duration-300 shrink-0" />
@@ -360,6 +316,26 @@ export function GalleryPage() {
               </div>
             </div>
           ))}
+
+          {/* Load More Database Images Button */}
+          {dbImages.length > 0 && hasMore && (
+            <div className="text-center pt-8 border-t">
+              <button
+                onClick={() => loadGallery(false)}
+                disabled={loadingMore}
+                className="px-8 py-3.5 bg-navy-deep text-white rounded-full text-xs font-bold uppercase tracking-wider hover:bg-navy hover:shadow-md transition-all duration-300 cursor-pointer disabled:opacity-50 flex items-center gap-2 mx-auto"
+              >
+                {loadingMore ? (
+                  <>
+                    <Loader2 className="h-4.5 w-4.5 animate-spin" />
+                    Loading More Memories...
+                  </>
+                ) : (
+                  "Load More Memories"
+                )}
+              </button>
+            </div>
+          )}
         </div>
       </section>
 
@@ -400,8 +376,9 @@ export function GalleryPage() {
               className="relative z-10 max-w-5xl w-full aspect-auto flex flex-col md:flex-row overflow-hidden bg-navy rounded-3xl border border-white/10 shadow-2xl"
             >
               <div className="flex-1 max-h-[60vh] md:max-h-[80vh] overflow-hidden bg-black flex items-center justify-center">
+                {/* Photo (uses fullImg / imageUrl for high-resolution displays) */}
                 <SafeImage
-                  src={lightboxImages[lightboxIndex].img}
+                  src={lightboxImages[lightboxIndex].fullImg || lightboxImages[lightboxIndex].img}
                   alt={lightboxImages[lightboxIndex].title}
                   className="max-h-full max-w-full"
                   imgClassName="max-h-full max-w-full object-contain"
@@ -488,13 +465,14 @@ export function GalleryPage() {
                       onClick={() => openLightbox(viewMoreCategory.items, idx)}
                       className="group relative overflow-hidden rounded-2xl aspect-square border border-border cursor-pointer shadow-xs hover:shadow-md transition-all duration-300"
                     >
+                      {/* Photo (uses thumbnailUrl for previews) */}
                       <SafeImage
                         src={item.img}
                         alt={item.title}
                         className="h-full w-full object-cover transition-transform duration-[1200ms] group-hover:scale-105"
                         aspectRatio="aspect-square"
                       />
-                      <div className="absolute inset-0 bg-gradient-to-t from-navy-deep/90 via-navy-deep/10 to-transparent transition-opacity duration-300 group-hover:via-navy-deep/40" />
+                      <div className="absolute inset-0 bg-gradient-to-t from-navy-deep/90 via-navy-deep/10 to-transparent transition-opacity duration-300 group-hover:via-navy-deep/44" />
                       <div className="absolute inset-x-0 bottom-0 p-4">
                         <h4 className="font-display text-sm font-semibold text-white group-hover:text-gold transition-colors truncate">
                           {item.title}

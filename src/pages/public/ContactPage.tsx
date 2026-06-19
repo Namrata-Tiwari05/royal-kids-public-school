@@ -10,6 +10,7 @@ export function ContactPage() {
   const [formData, setFormData] = useState({
     name: "",
     email: "",
+    phone: "",
     subject: "",
     message: "",
   });
@@ -148,6 +149,7 @@ export function ContactPage() {
                         setFormData({
                           name: "",
                           email: "",
+                          phone: "",
                           subject: "",
                           message: "",
                         });
@@ -192,6 +194,21 @@ export function ContactPage() {
                         value={formData.email}
                         onChange={handleChange}
                         placeholder="you@example.com"
+                        className="w-full rounded-xl border border-border px-4 py-3 text-sm transition-all focus:border-gold focus:outline-none bg-ivory/20 focus:bg-white"
+                      />
+                    </div>
+
+                    <div className="space-y-2">
+                      <label htmlFor="phone" className="text-xs font-semibold text-navy-deep">
+                        Phone Number (Optional)
+                      </label>
+                      <input
+                        type="tel"
+                        id="phone"
+                        name="phone"
+                        value={formData.phone}
+                        onChange={handleChange}
+                        placeholder="e.g. +91 98765 43210"
                         className="w-full rounded-xl border border-border px-4 py-3 text-sm transition-all focus:border-gold focus:outline-none bg-ivory/20 focus:bg-white"
                       />
                     </div>

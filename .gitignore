@@ -34,3 +34,21 @@ dist-ssr
 .env.local
 .env.production
 .env.development
+
+# Environment Variables
+.env
+.env.local
+.env.production
+.env.development
+.env.*
+
+# Firebase
+Firebase/
+.firebase/
+
+firebase-debug.log
+firebase-debug.*.log
+
+# Firebase Admin SDK Keys
+firebase-adminsdk*.json
+serviceAccountKey.json

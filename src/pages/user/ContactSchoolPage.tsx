@@ -11,9 +11,13 @@ interface PastMessage {
   name: string;
   email: string;
   phone?: string;
-  subject: string;
+  subject?: string;
   message: string;
+  status: "pending" | "replied";
   createdAt: string;
+  replyText?: string;
+  repliedAt?: string;
+  repliedBy?: string;
 }
 
 export function ContactSchoolPage() {
@@ -56,7 +60,7 @@ export function ContactSchoolPage() {
         try {
           const profile = await admissionService.getUserProfile(user.uid);
           if (profile) {
-            setName(profile.name || user.displayName || "");
+            setName(profile.parentName || profile.name || user.displayName || "");
             setPhone(profile.phone || "");
           }
           await fetchPastMessages(user.email || "");
@@ -243,12 +247,20 @@ export function ContactSchoolPage() {
                     initial={{ opacity: 0, scale: 0.95 }}
                     animate={{ opacity: 1, scale: 1 }}
                     exit={{ opacity: 0, scale: 0.95 }}
-                    className="p-4 rounded-xl border border-border bg-ivory/20 text-left space-y-2"
+                    className={`p-4 rounded-xl border transition-all duration-300 text-left space-y-3 ${
+                      msg.status === "replied"
+                        ? "bg-white border-emerald-500/20 shadow-[0_4px_20px_rgba(16,185,129,0.02)]"
+                        : "bg-white border-border/80"
+                    }`}
                   >
                     <div className="flex justify-between items-center gap-2">
-                      <span className="text-[10px] font-bold text-gold flex items-center gap-1">
-                        <Clock className="h-3.5 w-3.5" />
-                        Sent
+                      <span className={`text-[9px] font-bold flex items-center gap-1.5 px-2 py-0.5 rounded-full border uppercase tracking-wider ${
+                        msg.status === "replied"
+                          ? "bg-emerald-500/10 text-emerald-600 border-emerald-500/20"
+                          : "bg-amber-500/10 text-amber-600 border-amber-500/20 animate-pulse"
+                      }`}>
+                        <Clock className="h-3 w-3" />
+                        {msg.status === "replied" ? "Replied" : "Pending"}
                       </span>
                       <span className="text-[9px] text-navy/40 font-semibold">
                         {new Date(msg.createdAt).toLocaleDateString(undefined, {
@@ -259,13 +271,28 @@ export function ContactSchoolPage() {
                       </span>
                     </div>
                     <div>
-                      <h4 className="text-xs font-bold text-navy-deep leading-snug truncate">
+                      <h4 className="text-xs font-bold text-navy-deep leading-snug">
                         {msg.subject}
                       </h4>
-                      <p className="text-[10px] text-navy-deep/60 leading-relaxed mt-1 line-clamp-3">
+                      <p className="text-[10px] text-navy-deep/60 leading-relaxed mt-1 whitespace-pre-wrap">
                         {msg.message}
                       </p>
                     </div>
+                    {msg.status === "replied" && msg.replyText && (
+                      <div className="mt-2 bg-emerald-50/30 border border-emerald-100/60 rounded-xl p-3 text-[10px] text-navy-deep space-y-1">
+                        <div className="flex items-center justify-between text-emerald-600 font-bold uppercase tracking-wider text-[8px] border-b border-emerald-100/40 pb-1 mb-1">
+                          <span>Reply from Admin</span>
+                          <span>
+                            {msg.repliedAt &&
+                              new Date(msg.repliedAt).toLocaleDateString(undefined, {
+                                month: "short",
+                                day: "numeric",
+                              })}
+                          </span>
+                        </div>
+                        <p className="leading-relaxed whitespace-pre-wrap font-medium">{msg.replyText}</p>
+                      </div>
+                    )}
                   </motion.div>
                 ))
               ) : (

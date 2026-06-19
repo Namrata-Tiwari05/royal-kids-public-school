@@ -22,6 +22,9 @@ interface NewsItem {
   description: string;
   image: string;
   date: string;
+  imageUrl?: string;
+  thumbnailUrl?: string;
+  img?: string;
 }
 
 // Dynamically categorize news items based on content/title keywords
@@ -147,7 +150,7 @@ function NewsCard({ item, category, formatDate, onOpenDetails }: NewsCardProps) 
         transformStyle: "preserve-3d",
       }}
       className={`group relative aspect-[4/3] rounded-2xl overflow-hidden cursor-pointer shadow-md border transition-all duration-500 select-none
-        ${
+        \${
           isHovered
             ? "border-gold/60 shadow-[0_15px_35px_-12px_rgba(251,191,36,0.35)] -translate-y-1.5"
             : "border-white/10"
@@ -156,7 +159,7 @@ function NewsCard({ item, category, formatDate, onOpenDetails }: NewsCardProps) 
       {/* Background Image Wrapper */}
       <div className="h-full w-full overflow-hidden absolute inset-0 bg-navy-deep">
         <SafeImage
-          src={item.image}
+          src={item.thumbnailUrl || item.imageUrl || item.image || item.img || ""}
           alt={item.title}
           className="h-full w-full object-cover transition-transform duration-[600ms] ease-out group-hover:scale-[1.08]"
           aspectRatio="w-full h-full"
@@ -180,7 +183,7 @@ function NewsCard({ item, category, formatDate, onOpenDetails }: NewsCardProps) 
           x: glowX,
           y: glowY,
         }}
-        className={`absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(251,191,36,0.12)_0%,transparent_60%)] pointer-events-none z-20 transition-opacity duration-500 mix-blend-overlay ${
+        className={`absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(251,191,36,0.12)_0%,transparent_60%)] pointer-events-none z-20 transition-opacity duration-500 mix-blend-overlay \${
           isHovered ? "opacity-100" : "opacity-0"
         }`}
       />
@@ -222,7 +225,7 @@ function NewsCard({ item, category, formatDate, onOpenDetails }: NewsCardProps) 
         {/* Action Panel / Button (collapses by default, reveals on hover) */}
         <div className="max-h-0 opacity-0 overflow-hidden group-hover:max-h-[50px] group-hover:opacity-100 group-hover:mt-4 group-hover:pt-3.5 group-hover:border-t border-white/10 transition-all duration-500 ease-in-out flex items-center justify-between">
           <button
-            id={`news-read-more-${item.id}`}
+            id={`news-read-more-\${item.id}`}
             onClick={(e) => {
               e.stopPropagation();
               onOpenDetails(item);
@@ -242,8 +245,13 @@ function NewsCard({ item, category, formatDate, onOpenDetails }: NewsCardProps) 
   );
 }
 
-export function NewsSection() {
-  const [newsList, setNewsList] = useState<NewsItem[]>([]);
+interface NewsSectionProps {
+  news?: any[];
+  loading?: boolean;
+}
+
+export function NewsSection({ news, loading: parentLoading }: NewsSectionProps = {}) {
+  const [dbNews, setDbNews] = useState<NewsItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [currentIndex, setCurrentIndex] = useState(0);
   const [selectedCategory, setSelectedCategory] = useState("All");
@@ -273,28 +281,56 @@ export function NewsSection() {
     return 3;
   }, [windowWidth]);
 
-  // Load news
+  // Load news or sync props
   useEffect(() => {
-    async function fetchNews() {
-      try {
-        const data = await newsService.getNews();
-        setNewsList(data);
-      } catch (error) {
-        console.error("Failed to fetch news:", error);
-      } finally {
-        setLoading(false);
+    if (news !== undefined) {
+      setDbNews(news);
+      setLoading(parentLoading !== undefined ? parentLoading : false);
+    } else {
+      async function fetchNews() {
+        try {
+          const data = await newsService.getNews();
+          setDbNews(data);
+        } catch (error) {
+          console.error("Failed to fetch news:", error);
+        } finally {
+          setLoading(false);
+        }
       }
+      fetchNews();
     }
-    fetchNews();
-  }, []);
+  }, [news, parentLoading]);
+
+  const finalNews = useMemo(() => {
+    const firestoreNews = dbNews.map((item: any) => ({
+      id: item.id,
+      title: item.title,
+      description: item.description || item.content || "",
+      image: item.thumbnailUrl || item.imageUrl || item.image || item.img || "",
+      date: item.date,
+      status: item.status || "active",
+    }));
+
+    const activeOnly = firestoreNews.filter((item: any) => item.status === "active");
+
+    // Deduplicate duplicate records (same title and image)
+    const unique: any[] = [];
+    activeOnly.forEach((item) => {
+      if (!unique.some((u) => u.title.toLowerCase() === item.title.toLowerCase() && u.image === item.image)) {
+        unique.push(item);
+      }
+    });
+
+    return unique;
+  }, [dbNews]);
 
   // Filter items
   const filteredNews = useMemo(() => {
-    return newsList.filter((item) => {
+    return finalNews.filter((item) => {
       if (selectedCategory === "All") return true;
       return getCategory(item) === selectedCategory;
     });
-  }, [newsList, selectedCategory]);
+  }, [finalNews, selectedCategory]);
 
   // Max index limits
   const maxIndex = useMemo(() => {
@@ -365,26 +401,7 @@ export function NewsSection() {
     }
   };
 
-  if (loading) {
-    return (
-      <section className="bg-white py-16 text-center">
-        <div className="max-w-7xl mx-auto px-6">
-          <div className="h-6 w-32 bg-gold/20 animate-pulse rounded mx-auto mb-4" />
-          <div className="h-10 w-64 bg-navy-deep/10 animate-pulse rounded mx-auto mb-10" />
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
-            {[1, 2, 3].map((i) => (
-              <div
-                key={i}
-                className="bg-white rounded-2xl h-96 animate-pulse border border-border/50"
-              />
-            ))}
-          </div>
-        </div>
-      </section>
-    );
-  }
-
-  if (newsList.length === 0) {
+  if (!loading && finalNews.length === 0) {
     return null;
   }
 
@@ -517,7 +534,26 @@ export function NewsSection() {
             transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
             className="relative overflow-hidden w-full px-1 py-4 min-h-[290px] sm:min-h-[310px] md:min-h-[330px] lg:min-h-[360px]"
           >
-            {filteredNews.length > 0 ? (
+            {loading ? (
+              <div className="flex gap-6 w-full">
+                {[1, 2, 3].map((i) => (
+                  <div
+                    key={i}
+                    className="shrink-0 w-full sm:w-[calc(55%-12px)] lg:w-[calc(33.333%-16px)] aspect-[4/3] rounded-2xl bg-navy-deep/5 animate-pulse border border-border/50 flex flex-col justify-between p-6"
+                  >
+                    <div className="flex justify-between items-center">
+                      <div className="h-5 w-20 bg-gold/25 rounded" />
+                      <div className="h-5 w-16 bg-navy-deep/20 rounded" />
+                    </div>
+                    <div className="space-y-3 mt-auto">
+                      <div className="h-3.5 w-1/3 bg-gold/25 rounded" />
+                      <div className="h-5 w-11/12 bg-navy-deep/20 rounded" />
+                      <div className="h-5 w-3/4 bg-navy-deep/20 rounded" />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            ) : filteredNews.length > 0 ? (
               <motion.div
                 className="flex gap-6 w-full"
                 animate={{
@@ -553,7 +589,7 @@ export function NewsSection() {
         </AnimatePresence>
 
         {/* Carousel Pagination Dots */}
-        {filteredNews.length > cardsPerView && (
+        {!loading && filteredNews.length > cardsPerView && (
           <div className="flex justify-center items-center gap-2 mt-8">
             {Array.from({ length: maxIndex + 1 }).map((_, idx) => (
               <button
@@ -577,7 +613,7 @@ export function NewsSection() {
               {/* Modal Banner Image */}
               <div className="relative aspect-[21/9] sm:aspect-[16/7] w-full bg-ivory overflow-hidden border-b">
                 <SafeImage
-                  src={selectedNews.image}
+                  src={selectedNews.thumbnailUrl || selectedNews.imageUrl || selectedNews.image || selectedNews.img || ""}
                   alt={selectedNews.title}
                   className="w-full h-full object-cover"
                   aspectRatio="aspect-[21/9] sm:aspect-[16/7]"

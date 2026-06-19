@@ -58,14 +58,6 @@ export function AdmissionsPage() {
     "Grade 6",
     "Grade 7",
     "Grade 8",
-    "Grade 9",
-    "Grade 10",
-    "Grade 11 - Science",
-    "Grade 11 - Commerce",
-    "Grade 11 - Humanities",
-    "Grade 12 - Science",
-    "Grade 12 - Commerce",
-    "Grade 12 - Humanities",
   ];
 
   return (

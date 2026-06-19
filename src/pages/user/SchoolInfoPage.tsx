@@ -31,6 +31,7 @@ interface NewsItem {
   content: string;
   date: string;
   category: string;
+  description?: string;
 }
 
 export function SchoolInfoPage() {
@@ -235,7 +236,7 @@ export function SchoolInfoPage() {
                   </div>
                   <h4 className="text-xs font-bold text-navy-deep leading-snug">{item.title}</h4>
                   <p className="text-[10px] text-navy-deep/65 leading-relaxed line-clamp-3">
-                    {item.content}
+                    {item.content || item.description}
                   </p>
                 </div>
               ))

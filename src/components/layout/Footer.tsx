@@ -1,14 +1,18 @@
 import { GraduationCap, Instagram, Facebook, Youtube, MapPin, Phone, Mail } from "lucide-react";
 import { Link } from "react-router-dom";
 import { ROUTES } from "@/constants/routes";
+import { useAuth } from "@/hooks/useAuth";
 
 export function Footer() {
+  const { currentUser } = useAuth();
   const exploreLinks = [
     { name: "Home", path: ROUTES.HOME },
     { name: "About Us", path: ROUTES.ABOUT },
     { name: "Academics", path: ROUTES.ACADEMICS },
     { name: "Facilities", path: ROUTES.FACILITIES },
     { name: "Gallery", path: ROUTES.GALLERY },
+    { name: "Faculty", path: ROUTES.FACULTY },
+    { name: "News", path: ROUTES.NEWS },
     { name: "Admissions", path: ROUTES.ADMISSIONS },
     { name: "Contact", path: ROUTES.CONTACT },
   ];
@@ -65,20 +69,6 @@ export function Footer() {
                 </li>
               ))}
             </ul>
-            <div className="mt-5 pt-3 border-t border-white/5 flex flex-col gap-2">
-              <Link
-                to={`${ROUTES.ADMIN.LOGIN}?role=admin`}
-                className="text-xs text-white/40 hover:text-gold transition-colors duration-300 font-semibold tracking-wider uppercase text-[11px]"
-              >
-                Admin Portal
-              </Link>
-              <Link
-                to={`${ROUTES.ADMIN.LOGIN}?role=user`}
-                className="text-xs text-white/40 hover:text-gold transition-colors duration-300 font-semibold tracking-wider uppercase text-[11px]"
-              >
-                Student Portal
-              </Link>
-            </div>
           </div>
 
           <div>
@@ -121,7 +111,7 @@ export function Footer() {
               </a>
             </div>
           </div>
-          <div className="flex gap-6">
+          <div className="flex gap-6 items-center flex-wrap justify-center sm:justify-end">
             <a href="#" className="transition-colors duration-300 hover:text-white">
               Privacy
             </a>
@@ -131,6 +121,22 @@ export function Footer() {
             <a href="#" className="transition-colors duration-300 hover:text-white">
               Anti-Ragging Policy
             </a>
+            <span className="text-white/20 hidden sm:inline">|</span>
+            {currentUser && currentUser.role === "user" ? (
+              <span
+                className="text-white/30 cursor-not-allowed font-semibold opacity-50 select-none"
+                title="Please log out of your parent/student account first to login as admin"
+              >
+                Admin Login
+              </span>
+            ) : (
+              <Link
+                to={ROUTES.ADMIN.LOGIN}
+                className="text-gold hover:text-gold-soft hover:underline font-semibold transition-colors duration-300"
+              >
+                Admin Login
+              </Link>
+            )}
           </div>
         </div>
       </div>

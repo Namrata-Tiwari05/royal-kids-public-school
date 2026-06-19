@@ -1,31 +1,10 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useRef, useMemo } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { ChevronLeft, ChevronRight, ArrowRight, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ArrowRight, X, Loader2 } from "lucide-react";
 import { Link } from "react-router-dom";
 
-// Import local assets
-import gallery1 from "@/assets/images/gallery-1.jpg";
-import gallery2 from "@/assets/images/gallery-2.jpg";
-import gallery3 from "@/assets/images/gallery-3.jpg";
-import gallery4 from "@/assets/images/gallery-4.jpg";
-import gallery5 from "@/assets/images/facility-library.jpg";
-import facilitySports from "@/assets/images/facility-sports.jpg";
-import facilityLab from "@/assets/images/facility-lab.jpg";
-import heroImg from "@/assets/images/hero.jpg";
 import { SafeImage } from "@/components/ui/SafeImage";
-
-const items = [
-  { img: gallery1, title: "Art Studios", tag: "Creativity", category: "Academics" },
-  { img: gallery2, title: "Class of 2025", tag: "Milestones", category: "Events" },
-  { img: gallery3, title: "Annual Day", tag: "Performance", category: "Celebrations" },
-  { img: gallery4, title: "Robotics Club", tag: "Innovation", category: "Academics" },
-  { img: gallery5, title: "Modern Library", tag: "Knowledge", category: "Academics" },
-  { img: facilitySports, title: "Football Championship", tag: "Athletics", category: "Sports" },
-  { img: facilityLab, title: "Science Experiments", tag: "Exploration", category: "Academics" },
-  { img: heroImg, title: "School Campus", tag: "Community", category: "Events" },
-  { img: gallery3, title: "Cultural Fest", tag: "Diversity", category: "Celebrations" },
-  { img: facilitySports, title: "Track & Field Meet", tag: "Athletics", category: "Sports" },
-];
+import { galleryService } from "@/services/galleryService";
 
 const fadeUp = {
   hidden: { opacity: 0, y: 40 },
@@ -46,12 +25,21 @@ const staggerContainer = {
   },
 };
 
-export function GalleryPreviewSection() {
+interface GalleryPreviewSectionProps {
+  gallery?: any[];
+  loading?: boolean;
+}
+
+export function GalleryPreviewSection({ gallery, loading: parentLoading }: GalleryPreviewSectionProps = {}) {
   const categories = ["All", "Academics", "Events", "Sports", "Celebrations"];
   const [selectedCategory, setSelectedCategory] = useState("All");
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isHovered, setIsHovered] = useState(false);
   const [selectedItem, setSelectedItem] = useState<number | null>(null);
+  const isDraggingRef = useRef(false);
+
+  const [dbItems, setDbItems] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
 
   const [windowWidth, setWindowWidth] = useState(
     typeof window !== "undefined" ? window.innerWidth : 1200,
@@ -63,13 +51,85 @@ export function GalleryPreviewSection() {
     return () => window.removeEventListener("resize", handleResize);
   }, []);
 
+  // Sync props or fetch fallback
+  useEffect(() => {
+    if (gallery !== undefined) {
+      setDbItems(gallery);
+      setLoading(parentLoading !== undefined ? parentLoading : false);
+    } else {
+      async function fetchGallery() {
+        try {
+          const res = await galleryService.getImagesPaginated(12, null, false);
+          setDbItems(res.items);
+        } catch (error) {
+          console.error("Failed to load gallery for homepage preview", error);
+        } finally {
+          setLoading(false);
+        }
+      }
+      fetchGallery();
+    }
+  }, [gallery, parentLoading]);
+
+  const mapTagToHomepageCategory = (tag: string): string => {
+    const t = (tag || "").toLowerCase();
+    if (t === "athletics" || t === "sports") return "Sports";
+    if (t === "performance" || t === "celebrations" || t === "annual day") return "Celebrations";
+    if (t === "milestones" || t === "events" || t === "community") return "Events";
+    return "Academics";
+  };
+
+  const activeItems = useMemo(() => {
+    const firestoreItems = dbItems.map((item: any) => ({
+      img: item.thumbnailUrl || item.imageUrl || item.image || item.img || "",
+      title: item.title,
+      tag: item.tag,
+      category: mapTagToHomepageCategory(item.tag),
+      status: item.status || "active",
+    }));
+
+    const activeOnly = firestoreItems.filter((item: any) => item.status === "active");
+
+    // Deduplicate duplicate records (same title and image)
+    const unique: any[] = [];
+    activeOnly.forEach((item) => {
+      if (!unique.some((u) => u.title.toLowerCase() === item.title.toLowerCase() && u.img === item.img)) {
+        unique.push(item);
+      }
+    });
+
+    // Pad to minimum of 5 items to keep the carousel scrolling correctly
+    if (unique.length > 0 && unique.length < 5) {
+      const padded = [...unique];
+      while (padded.length < 5) {
+        padded.push(...unique);
+      }
+      return padded.slice(0, 5);
+    }
+
+    return unique;
+  }, [dbItems]);
+
   const isMobile = windowWidth < 640;
   const isTablet = windowWidth >= 640 && windowWidth < 1024;
 
   const autoplayRef = useRef<any>(null);
   const carouselRef = useRef<HTMLDivElement>(null);
 
-  const filteredItems = items.filter(
+  const [userInteracted, setUserInteracted] = useState(false);
+  const interactionTimeoutRef = useRef<any>(null);
+
+  const recordInteraction = () => {
+    setUserInteracted(true);
+    if (interactionTimeoutRef.current) {
+      clearTimeout(interactionTimeoutRef.current);
+    }
+    interactionTimeoutRef.current = setTimeout(() => {
+      setUserInteracted(false);
+    }, 6000);
+  };
+
+  const filteredItems = activeItems.filter(
     (item) => selectedCategory === "All" || item.category === selectedCategory,
   );
 
@@ -86,6 +146,23 @@ export function GalleryPreviewSection() {
   const handlePrev = () => {
     if (filteredItems.length === 0) return;
     setCurrentIndex((prev) => (prev - 1 + filteredItems.length) % filteredItems.length);
+  };
+
+  const handleManualNext = () => {
+    if (filteredItems.length <= 1) return;
+    recordInteraction();
+    handleNext();
+  };
+
+  const handleManualPrev = () => {
+    if (filteredItems.length <= 1) return;
+    recordInteraction();
+    handlePrev();
+  };
+
+  const handleManualSelect = (index: number) => {
+    recordInteraction();
+    setCurrentIndex(index);
   };
 
   const handleModalNext = (e?: React.MouseEvent) => {
@@ -118,7 +195,7 @@ export function GalleryPreviewSection() {
 
   // Setup autoplay with smooth pause & resume
   useEffect(() => {
-    if (!isHovered && selectedItem === null && filteredItems.length > 1) {
+    if (!isHovered && !userInteracted && selectedItem === null && filteredItems.length > 1) {
       autoplayRef.current = setInterval(handleNext, 4500);
     }
     return () => {
@@ -126,15 +203,23 @@ export function GalleryPreviewSection() {
         clearInterval(autoplayRef.current);
       }
     };
-  }, [isHovered, selectedItem, filteredItems]);
-
-  const nextRef = useRef(handleNext);
-  const prevRef = useRef(handlePrev);
+  }, [isHovered, userInteracted, selectedItem, filteredItems]);
 
   useEffect(() => {
-    nextRef.current = handleNext;
-    prevRef.current = handlePrev;
-  }, [handleNext, handlePrev]);
+    return () => {
+      if (interactionTimeoutRef.current) {
+        clearTimeout(interactionTimeoutRef.current);
+      }
+    };
+  }, []);
+
+  const nextRef = useRef(handleManualNext);
+  const prevRef = useRef(handleManualPrev);
+
+  useEffect(() => {
+    nextRef.current = handleManualNext;
+    prevRef.current = handleManualPrev;
+  }, [handleManualNext, handleManualPrev]);
 
   useEffect(() => {
     const el = carouselRef.current;
@@ -391,31 +476,76 @@ export function GalleryPreviewSection() {
         </div>
 
         {/* Interactive Carousel Wrapper */}
-        <motion.div
-          variants={fadeUp}
+        <div
           onMouseEnter={() => setIsHovered(true)}
           onMouseLeave={() => setIsHovered(false)}
           className="relative w-full flex items-center justify-center min-h-[260px] sm:min-h-[330px] md:min-h-[400px] lg:min-h-[460px]"
         >
-          {filteredItems.length > 0 ? (
+          {loading ? (
+            <div className="absolute inset-x-0 h-[240px] sm:h-[310px] md:h-[370px] lg:h-[430px] flex items-center justify-center overflow-visible z-10">
+              <motion.div
+                style={{
+                  originX: 0.5,
+                  originY: 0.5,
+                  pointerEvents: "none" as const,
+                }}
+                animate={getVariants(0, isMobile, isTablet)}
+                className="absolute w-[80%] sm:w-[65%] md:w-[50%] lg:w-[45%] h-[220px] sm:h-[280px] md:h-[340px] lg:h-[400px] rounded-2xl md:rounded-3xl overflow-hidden border border-gold/30 bg-navy-deep/80 shadow-luxury animate-pulse"
+              >
+                <div className="w-full h-full bg-navy-deep/20 flex flex-col justify-end p-6 sm:p-8 md:p-10">
+                  <div className="h-4 w-20 bg-gold/30 rounded mb-2" />
+                  <div className="h-6 w-3/4 bg-white/20 rounded" />
+                </div>
+              </motion.div>
+              <motion.div
+                style={{
+                  originX: 0.5,
+                  originY: 0.5,
+                  pointerEvents: "none" as const,
+                }}
+                animate={getVariants(1, isMobile, isTablet)}
+                className="absolute w-[80%] sm:w-[65%] md:w-[50%] lg:w-[45%] h-[220px] sm:h-[280px] md:h-[340px] lg:h-[400px] rounded-2xl md:rounded-3xl overflow-hidden border border-border/40 bg-navy-deep/60 opacity-60 animate-pulse"
+              >
+                <div className="w-full h-full bg-navy-deep/10" />
+              </motion.div>
+              <motion.div
+                style={{
+                  originX: 0.5,
+                  originY: 0.5,
+                  pointerEvents: "none" as const,
+                }}
+                animate={getVariants(-1, isMobile, isTablet)}
+                className="absolute w-[80%] sm:w-[65%] md:w-[50%] lg:w-[45%] h-[220px] sm:h-[280px] md:h-[340px] lg:h-[400px] rounded-2xl md:rounded-3xl overflow-hidden border border-border/40 bg-navy-deep/60 opacity-60 animate-pulse"
+              >
+                <div className="w-full h-full bg-navy-deep/10" />
+              </motion.div>
+            </div>
+          ) : filteredItems.length > 0 ? (
             <>
               {/* Main Carousel Area */}
               <motion.div
                 ref={carouselRef}
-                drag={filteredItems.length > 1 ? "x" : false}
+                variants={fadeUp}
+                drag="x"
                 dragConstraints={{ left: 0, right: 0 }}
-                dragElastic={0.35}
-                onDragStart={() => setIsHovered(true)}
+                dragElastic={1}
+                onDragStart={() => {
+                  isDraggingRef.current = true;
+                  recordInteraction();
+                }}
                 onDragEnd={(event, info) => {
                   const swipeThreshold = 50;
                   const { offset: dragOffset, velocity } = info;
                   if (dragOffset.x < -swipeThreshold || velocity.x < -300) {
-                    handleNext();
+                    handleManualNext();
                   } else if (dragOffset.x > swipeThreshold || velocity.x > 300) {
-                    handlePrev();
+                    handleManualPrev();
                   }
+                  setTimeout(() => {
+                    isDraggingRef.current = false;
+                  }, 50);
                 }}
-                className="relative w-full h-[240px] sm:h-[310px] md:h-[370px] lg:h-[430px] flex items-center justify-center overflow-visible cursor-grab active:cursor-grabbing z-10"
+                className="absolute inset-x-0 h-[240px] sm:h-[310px] md:h-[370px] lg:h-[430px] flex items-center justify-center overflow-visible cursor-grab active:cursor-grabbing z-10 touch-pan-y overscroll-x-contain"
               >
                 {filteredItems.map((item, i) => {
                   const offset = getOffset(i);
@@ -428,6 +558,7 @@ export function GalleryPreviewSection() {
                       style={{
                         originX: 0.5,
                         originY: 0.5,
+                        pointerEvents: Math.abs(offset) <= 1 ? "auto" : "none",
                       }}
                       animate={getVariants(offset, isMobile, isTablet)}
                       whileHover={
@@ -438,14 +569,19 @@ export function GalleryPreviewSection() {
                             : undefined
                       }
                       transition={transitionConfig}
-                      onClick={() => {
+                      onClick={(e) => {
+                        if (isDraggingRef.current) {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          return;
+                        }
                         if (isActive) {
                           setSelectedItem(i);
                         } else if (isSide) {
-                          setCurrentIndex(i);
+                          handleManualSelect(i);
                         }
                       }}
-                      className={`absolute w-[80%] sm:w-[65%] md:w-[50%] lg:w-[45%] h-[220px] sm:h-[280px] md:h-[340px] lg:h-[400px] select-none rounded-2xl md:rounded-3xl overflow-hidden shadow-lg transition-shadow duration-500 bg-navy-deep ${
+                      className={`absolute w-[80%] sm:w-[65%] md:w-[50%] lg:w-[45%] h-[220px] sm:h-[280px] md:h-[340px] lg:h-[400px] select-none rounded-2xl md:rounded-3xl overflow-hidden shadow-lg transition-shadow duration-500 bg-navy-deep touch-pan-y overscroll-x-contain ${
                         isActive ? "cursor-pointer hover:shadow-2xl" : "cursor-pointer"
                       }`}
                     >
@@ -486,7 +622,7 @@ export function GalleryPreviewSection() {
               {filteredItems.length > 1 && (
                 <>
                   <button
-                    onClick={handlePrev}
+                    onClick={handleManualPrev}
                     aria-label="Previous image"
                     className="absolute left-2 sm:left-4 lg:left-8 z-35 flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white hover:bg-gold hover:text-navy-deep hover:border-gold transition-all duration-300 shadow-md cursor-pointer active:scale-95"
                   >
@@ -494,7 +630,7 @@ export function GalleryPreviewSection() {
                   </button>
 
                   <button
-                    onClick={handleNext}
+                    onClick={handleManualNext}
                     aria-label="Next image"
                     className="absolute right-2 sm:right-4 lg:right-8 z-35 flex h-10 w-10 sm:h-12 sm:w-12 items-center justify-center rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-white hover:bg-gold hover:text-navy-deep hover:border-gold transition-all duration-300 shadow-md cursor-pointer active:scale-95"
                   >
@@ -508,15 +644,15 @@ export function GalleryPreviewSection() {
               No items available in this category.
             </div>
           )}
-        </motion.div>
+        </div>
 
         {/* Carousel Indicator Dots */}
-        {filteredItems.length > 1 && (
+        {!loading && filteredItems.length > 1 && (
           <motion.div variants={fadeUp} className="mt-5 flex justify-center items-center gap-2">
             {filteredItems.map((_, i) => (
               <button
                 key={i}
-                onClick={() => setCurrentIndex(i)}
+                onClick={() => handleManualSelect(i)}
                 aria-label={`Go to slide ${i + 1}`}
                 className={`h-2 rounded-full transition-all duration-500 cursor-pointer ${
                   currentIndex === i ? "w-8 bg-gold" : "w-2 bg-navy-deep/20 hover:bg-navy-deep/40"
@@ -575,6 +711,7 @@ export function GalleryPreviewSection() {
               className="relative max-w-5xl max-h-[80vh] flex flex-col items-center select-none"
             >
               <SafeImage
+                // In lightbox modal, we can fall back to the same image (which has the URL)
                 src={filteredItems[selectedItem].img}
                 alt={filteredItems[selectedItem].title}
                 className="max-w-full max-h-[70vh] rounded-xl shadow-2xl border border-white/10"

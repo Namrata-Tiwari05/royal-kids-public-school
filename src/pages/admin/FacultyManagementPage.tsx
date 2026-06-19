@@ -11,6 +11,8 @@ import {
   Briefcase,
   Award,
   GraduationCap,
+  Eye,
+  EyeOff,
 } from "lucide-react";
 import { facultyService } from "@/services/facultyService";
 import { storageService } from "@/services/storageService";
@@ -41,7 +43,8 @@ export function FacultyManagementPage() {
 
   async function loadFaculty() {
     try {
-      const data = await facultyService.getFaculty();
+      // Include hidden faculty for admin management panel
+      const data = await facultyService.getFaculty(true);
       setFaculty(data);
     } catch (error) {
       console.error("Error loading faculty", error);
@@ -69,7 +72,7 @@ export function FacultyManagementPage() {
     setQualification(item.qualification);
     setExperience(item.experience);
     setFile(null);
-    setFilePreview(item.img); // Load current image as preview
+    setFilePreview(item.thumbnailUrl || item.imageUrl || item.img || facultyFallback);
     setModalOpen(true);
   };
 
@@ -78,7 +81,6 @@ export function FacultyManagementPage() {
       const selectedFile = e.target.files[0];
       setFile(selectedFile);
 
-      // Create preview
       const reader = new FileReader();
       reader.onloadend = () => {
         setFilePreview(reader.result as string);
@@ -95,17 +97,28 @@ export function FacultyManagementPage() {
     }
 
     setIsSaving(true);
+    const toastId = toast.loading(editingItem ? "Saving faculty changes..." : "Adding new faculty member...");
+
     try {
-      let downloadUrl = filePreview; // default to existing preview/url
+      let imageUrl = editingItem ? editingItem.imageUrl || editingItem.img || editingItem.image || facultyFallback : facultyFallback;
+      let img = editingItem ? editingItem.img || editingItem.imageUrl || editingItem.image || facultyFallback : facultyFallback;
+      let image = editingItem ? editingItem.image || editingItem.imageUrl || editingItem.img || facultyFallback : facultyFallback;
+      let thumbnailUrl = editingItem ? editingItem.thumbnailUrl || editingItem.img || editingItem.imageUrl || editingItem.image || facultyFallback : facultyFallback;
+      let publicId = editingItem ? editingItem.publicId || "static_seed" : "static_seed";
 
       if (file) {
-        // Upload new photo
-        downloadUrl = await storageService.uploadImage(file, "faculty");
-      }
+        // Upload to Cloudinary under organized teachers folder
+        const uploadResult = await storageService.uploadImage(file, "faculty/teachers");
+        imageUrl = uploadResult.imageUrl;
+        img = uploadResult.img;
+        image = uploadResult.image;
+        thumbnailUrl = uploadResult.thumbnailUrl;
+        publicId = uploadResult.publicId;
 
-      if (!downloadUrl) {
-        // Fallback default avatar placeholder
-        downloadUrl = facultyFallback;
+        // Clean up old image if applicable
+        if (editingItem && editingItem.img && !editingItem.img.includes("static_seed")) {
+          await storageService.deleteImage(editingItem.img);
+        }
       }
 
       const memberData = {
@@ -113,48 +126,78 @@ export function FacultyManagementPage() {
         designation,
         qualification,
         experience,
-        img: downloadUrl,
+        img, // backward compatibility
+        imageUrl,
+        image,
+        thumbnailUrl,
+        publicId,
+        bio: editingItem ? editingItem.bio || "" : "",
       };
 
       if (editingItem) {
-        // Edit existing
         await facultyService.updateFaculty(editingItem.id, memberData);
         setFaculty((prev) =>
           prev.map((f) => (f.id === editingItem.id ? { ...f, ...memberData } : f)),
         );
-        toast.success("Faculty member updated!");
+        toast.success("Faculty member details updated!", { id: toastId });
       } else {
-        // Add new
         const created = await facultyService.addFaculty(memberData);
         setFaculty((prev) => [...prev, created]);
-        toast.success("Faculty member added successfully!");
+        toast.success("Faculty member registered successfully!", { id: toastId });
       }
       setModalOpen(false);
     } catch (error: any) {
       console.error("Save failed", error);
-      toast.error(error.message || "Failed to save details");
+      toast.error(error.message || "Failed to save details", { id: toastId });
     } finally {
       setIsSaving(false);
     }
   };
 
+  const handleToggleVisibility = async (item: any) => {
+    const newStatus = item.status === "hidden" ? "active" : "hidden";
+    const toastId = toast.loading("Updating visibility status...");
+
+    try {
+      await facultyService.updateFaculty(item.id, { status: newStatus });
+      setFaculty((prev) =>
+        prev.map((f) => (f.id === item.id ? { ...f, status: newStatus } : f))
+      );
+      toast.success(
+        newStatus === "hidden" ? "Faculty member hidden from website" : "Faculty member restored to website",
+        { id: toastId }
+      );
+    } catch (error) {
+      console.error("Visibility toggle failed", error);
+      toast.error("Failed to update faculty visibility", { id: toastId });
+    }
+  };
+
   const handleDelete = async (item: any) => {
-    if (!window.confirm(`Are you sure you want to delete ${item.name}?`)) {
+    if (
+      !window.confirm(
+        `WARNING: Are you sure you want to PERMANENTLY delete ${item.name} from the registry? This action is irreversible.`
+      )
+    ) {
       return;
     }
 
+    const toastId = toast.loading("Deleting faculty record permanently...");
+
     try {
-      // 1. Delete image from Storage (if applicable)
-      await storageService.deleteImage(item.img);
+      // 1. Delete image from Storage if applicable
+      if (item.img && !item.img.includes("static_seed")) {
+        await storageService.deleteImage(item.img);
+      }
 
       // 2. Delete document from Firestore
       await facultyService.deleteFaculty(item.id);
 
       setFaculty((prev) => prev.filter((f) => f.id !== item.id));
-      toast.success("Member deleted successfully");
+      toast.success("Faculty member removed from registry", { id: toastId });
     } catch (error) {
       console.error("Delete failed", error);
-      toast.error("Failed to delete member");
+      toast.error("Failed to delete member", { id: toastId });
     }
   };
 
@@ -194,13 +237,18 @@ export function FacultyManagementPage() {
               {/* Profile Top Details */}
               <div className="p-6 text-left flex gap-5">
                 {/* Photo */}
-                <div className="h-20 w-20 rounded-2xl overflow-hidden shrink-0 border bg-ivory shadow-sm">
+                <div className="h-20 w-20 rounded-2xl overflow-hidden shrink-0 border bg-ivory shadow-sm relative">
                   <SafeImage
-                    src={member.img}
+                    src={member.thumbnailUrl || member.imageUrl || member.img || facultyFallback}
                     alt={member.name}
                     className="h-full w-full object-cover"
                     aspectRatio="w-full h-full"
                   />
+                  {member.status === "hidden" && (
+                    <div className="absolute inset-0 bg-black/60 flex items-center justify-center text-[10px] text-rose-400 font-bold uppercase tracking-wider">
+                      <EyeOff className="h-4 w-4 mr-0.5" /> Hidden
+                    </div>
+                  )}
                 </div>
                 {/* Titles */}
                 <div className="overflow-hidden">
@@ -229,21 +277,44 @@ export function FacultyManagementPage() {
               </div>
 
               {/* Action Buttons Footer */}
-              <div className="px-6 py-4 bg-ivory/30 flex justify-end gap-3.5">
-                <button
-                  onClick={() => handleOpenEdit(member)}
-                  className="inline-flex items-center gap-1 text-xs text-navy hover:text-gold font-semibold cursor-pointer"
-                >
-                  <Edit2 className="h-3.5 w-3.5" />
-                  Edit
-                </button>
-                <button
-                  onClick={() => handleDelete(member)}
-                  className="inline-flex items-center gap-1 text-xs text-red-600 hover:text-red-700 font-semibold cursor-pointer"
-                >
-                  <Trash2 className="h-3.5 w-3.5" />
-                  Delete
-                </button>
+              <div className="px-6 py-4 bg-ivory/30 flex justify-between items-center gap-3.5">
+                <span className={`text-[10px] uppercase font-bold tracking-wider ${
+                  member.status === "hidden" ? "text-rose-500" : "text-emerald-600"
+                }`}>
+                  {member.status === "hidden" ? "Hidden Status" : "Active / Live"}
+                </span>
+
+                <div className="flex items-center gap-3.5">
+                  <button
+                    onClick={() => handleToggleVisibility(member)}
+                    className="inline-flex items-center gap-1 text-xs text-navy hover:text-gold font-semibold cursor-pointer"
+                    title={member.status === "hidden" ? "Restore Visibility" : "Hide Visibility"}
+                  >
+                    {member.status === "hidden" ? (
+                      <>
+                        <Eye className="h-3.5 w-3.5" /> Restore
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff className="h-3.5 w-3.5" /> Hide
+                      </>
+                    )}
+                  </button>
+                  <button
+                    onClick={() => handleOpenEdit(member)}
+                    className="inline-flex items-center gap-1 text-xs text-navy hover:text-gold font-semibold cursor-pointer"
+                  >
+                    <Edit2 className="h-3.5 w-3.5" />
+                    Edit
+                  </button>
+                  <button
+                    onClick={() => handleDelete(member)}
+                    className="inline-flex items-center gap-1 text-xs text-red-600 hover:text-red-700 font-semibold cursor-pointer"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                    Delete
+                  </button>
+                </div>
               </div>
             </div>
           ))}

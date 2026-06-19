@@ -5,11 +5,13 @@ import { authService } from "@/services/authService";
 import { admissionService } from "@/services/admissionService";
 import { storageService } from "@/services/storageService";
 import { toast } from "sonner";
+import { useAuth } from "@/hooks/useAuth";
 
 export function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [currentUser, setCurrentUser] = useState<any>(null);
+  const { refreshUser } = useAuth();
 
   // Profile field states
   const [name, setName] = useState("");
@@ -33,7 +35,7 @@ export function ProfilePage() {
             setParentName(profile.parentName || "");
             setEmail(profile.email || user.email || "");
             setPhone(profile.phone || "");
-            setGrade(profile.grade || "Grade 9");
+            setGrade(profile.grade || "");
             setAddress(profile.address || "");
             setAvatar(profile.img || "");
           }
@@ -61,8 +63,8 @@ export function ProfilePage() {
 
     setUploading(true);
     try {
-      const url = await storageService.uploadImage(file, "avatars");
-      setAvatar(url);
+      const res = await storageService.uploadImage(file, "avatars");
+      setAvatar(res.imageUrl);
       toast.success("Avatar uploaded successfully!");
     } catch (error) {
       toast.error("Failed to upload avatar image");
@@ -90,11 +92,16 @@ export function ProfilePage() {
       await admissionService.updateUserProfile(currentUser.uid, updatedProfile);
 
       // Update displayName in local session if changed
-      const localSession = localStorage.getItem("rk_active_user");
-      if (localSession) {
-        const sessionObj = JSON.parse(localSession);
-        sessionObj.displayName = name;
-        localStorage.setItem("rk_active_user", JSON.stringify(sessionObj));
+      const activeSession = sessionStorage.getItem("rk_active_user");
+      if (activeSession) {
+        const sessionObj = JSON.parse(activeSession);
+        // Set display name to Parent/Guardian Name
+        sessionObj.displayName = parentName || name;
+        sessionObj.phone = phone;
+        sessionStorage.setItem("rk_active_user", JSON.stringify(sessionObj));
+        
+        // Refresh Auth Context to update layout sidebar and header immediately
+        refreshUser();
       }
 
       toast.success("Profile updated successfully!");
@@ -265,6 +272,7 @@ export function ProfilePage() {
                     onChange={(e) => setGrade(e.target.value)}
                     className="w-full rounded-xl border border-border bg-ivory/10 pl-10 pr-4 py-2.5 text-xs text-navy-deep font-medium transition-all focus:border-gold focus:outline-none appearance-none"
                   >
+                    <option value="" disabled>Select Grade Level</option>
                     <option value="Pre-Primary">Pre-Primary (Nursery/KG)</option>
                     <option value="Grade 1">Grade 1</option>
                     <option value="Grade 2">Grade 2</option>
@@ -274,10 +282,6 @@ export function ProfilePage() {
                     <option value="Grade 6">Grade 6</option>
                     <option value="Grade 7">Grade 7</option>
                     <option value="Grade 8">Grade 8</option>
-                    <option value="Grade 9">Grade 9</option>
-                    <option value="Grade 10">Grade 10</option>
-                    <option value="Grade 11">Grade 11</option>
-                    <option value="Grade 12">Grade 12</option>
                   </select>
                 </div>
               </div>

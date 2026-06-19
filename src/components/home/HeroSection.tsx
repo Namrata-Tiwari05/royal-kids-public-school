@@ -203,7 +203,7 @@ export function HeroSection() {
             aspectRatio="h-full w-full"
           />
           {/* Subtle gradient to blend image with right cream background */}
-          <div className="absolute inset-0 bg-gradient-to-r from-transparent via-transparent to-ivory" />
+          <div className="absolute inset-0 bg-linear-to-r from-transparent via-transparent to-ivory" />
           <div className="absolute inset-0 bg-[radial-gradient(circle_at_20%_20%,rgba(255,255,255,0.1),transparent_40%)]" />
         </motion.div>
       </div>
@@ -215,7 +215,7 @@ export function HeroSection() {
 
         {/* Dotted pattern overlay */}
         <div
-          className="absolute inset-0 opacity-[0.12] bg-[radial-gradient(#d6af54_1.2px,transparent_1.2px)] [background-size:24px_24px] mix-blend-multiply"
+          className="absolute inset-0 opacity-[0.12] bg-[radial-gradient(#d6af54_1.2px,transparent_1.2px)] bg-size-[24px_24px] mix-blend-multiply"
           style={{
             maskImage: "radial-gradient(ellipse_at_center,black,transparent_75%)",
             WebkitMaskImage: "radial-gradient(ellipse_at_center,black,transparent_75%)",
@@ -252,21 +252,21 @@ export function HeroSection() {
       </div>
 
       {/* Main Content Container */}
-      <motion.div className="relative z-20 mx-auto flex w-full max-w-7xl flex-grow flex-col justify-between px-6 lg:px-10 pt-24 lg:pt-28 pb-8">
+      <motion.div className="relative z-20 mx-auto flex w-full max-w-7xl grow flex-col justify-between px-6 lg:px-10 pt-24 lg:pt-28 pb-8">
         <motion.div
           variants={containerVariants}
           initial="hidden"
           animate="visible"
-          className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center flex-grow"
+          className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-center grow"
         >
           {/* Mobile Image Container */}
-          <div className="block lg:hidden w-full h-[250px] sm:h-[350px] rounded-2xl overflow-hidden shadow-md relative mt-4">
+          <div className="block lg:hidden w-full h-62.5 sm:h-87.5 rounded-2xl overflow-hidden shadow-md relative mt-4">
             <img
               src={heroNew}
               className="w-full h-full object-cover object-center"
               alt="Students Learning"
             />
-            <div className="absolute inset-0 bg-gradient-to-t from-ivory via-transparent to-transparent" />
+            <div className="absolute inset-0 bg-linear-to-t from-ivory via-transparent to-transparent" />
           </div>
 
           {/* Right Column Content */}
@@ -329,7 +329,7 @@ export function HeroSection() {
               variants={ornamentVariants}
               className="my-3.5 flex items-center gap-4 text-gold/50"
             >
-              <span className="h-[1px] w-6 bg-gold/30" />
+              <span className="h-px w-6 bg-gold/30" />
               <svg
                 className="h-3 w-8 text-gold/70"
                 viewBox="0 0 32 12"
@@ -340,7 +340,7 @@ export function HeroSection() {
                 <path d="M2,6 C8,2 12,10 16,6 C20,2 24,10 30,6" />
                 <circle cx="16" cy="6" r="1.5" fill="currentColor" />
               </svg>
-              <span className="h-[1px] w-6 bg-gold/30" />
+              <span className="h-px w-6 bg-gold/30" />
             </motion.div>
 
             {/* CTA Buttons */}
@@ -415,7 +415,7 @@ export function HeroSection() {
                 <div className="text-left leading-tight">
                   <div className="font-display text-lg font-bold text-navy-deep">{s.value}</div>
                   <div className="text-xs text-navy-deep/65 mt-0.5">{s.label}</div>
-                  <div className="w-8 h-[2px] bg-gold/60 mt-2 transition-all duration-300 group-hover:w-12" />
+                  <div className="w-8 h-0.5 bg-gold/60 mt-2 transition-all duration-300 group-hover:w-12" />
                 </div>
               </motion.div>
             ))}
@@ -441,7 +441,7 @@ export function HeroSection() {
       {/* Bottom Wavy Divider matching mockup curve */}
       <div className="absolute bottom-0 left-0 right-0 w-full overflow-hidden leading-none z-10 pointer-events-none">
         <svg
-          className="w-full h-16 min-h-[40px] md:h-24 fill-ivory stroke-gold/25 stroke-[1.5px]"
+          className="w-full h-16 min-h-10 md:h-24 fill-ivory stroke-gold/25 stroke-[1.5px]"
           viewBox="0 0 1440 120"
           preserveAspectRatio="none"
           xmlns="http://www.w3.org/2000/svg"

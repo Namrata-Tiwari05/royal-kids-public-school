@@ -1,17 +1,51 @@
 import { useState } from "react";
 import { Link, Outlet, useLocation, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
-import { User as UserIcon, GraduationCap, Bell, Info, Mail, LogOut, Menu, X, Sparkles } from "lucide-react";
+import {
+  User as UserIcon,
+  GraduationCap,
+  Bell,
+  Info,
+  Mail,
+  LogOut,
+  Menu,
+  X,
+  Sparkles,
+} from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
 import { AIAssistantWidget } from "@/components/shared/AIAssistantWidget";
 import { ROUTES } from "@/constants/routes";
+import { admissionService } from "@/services/admissionService";
+import { useEffect } from "react";
 
 export function UserLayout() {
   const { user: activeUser, logout } = useAuth();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [parentName, setParentName] = useState("");
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    const loadProfileName = async () => {
+      if (activeUser?.uid) {
+        try {
+          const profile = await admissionService.getUserProfile(activeUser.uid);
+          if (profile && profile.parentName) {
+            setParentName(profile.parentName);
+          } else if (profile && profile.name) {
+            setParentName(profile.name);
+          } else {
+            setParentName(activeUser.displayName);
+          }
+        } catch (error) {
+          console.error("Failed to load user profile in layout:", error);
+          setParentName(activeUser.displayName);
+        }
+      }
+    };
+    loadProfileName();
+  }, [activeUser]);
 
   const handleLogout = async () => {
     try {
@@ -57,11 +91,11 @@ export function UserLayout() {
       {/* User Profile Info */}
       <div className="px-6 py-4 flex items-center gap-3 bg-navy/40 border-b border-white/5">
         <div className="h-8 w-8 rounded-full bg-gold/10 border border-gold/20 flex items-center justify-center text-gold font-bold text-xs uppercase">
-          {activeUser?.displayName ? activeUser.displayName.charAt(0) : "U"}
+          {parentName ? parentName.charAt(0) : activeUser?.displayName ? activeUser.displayName.charAt(0) : "U"}
         </div>
         <div className="text-left overflow-hidden">
           <div className="text-xs font-semibold text-white/95 truncate">
-            {activeUser?.displayName || "Parent Session"}
+            {parentName || activeUser?.displayName || "Parent Session"}
           </div>
           <div className="text-[10px] text-white/50 truncate">
             {activeUser?.email || "user@royalkids.edu"}

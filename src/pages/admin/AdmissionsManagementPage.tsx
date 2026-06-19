@@ -29,6 +29,12 @@ export function AdmissionsManagementPage() {
   // Modal state
   const [viewItem, setViewItem] = useState<any | null>(null);
 
+  // Parent Portal lookup states
+  const [parentUser, setParentUser] = useState<any | null>(null);
+  const [checkingPortal, setCheckingPortal] = useState(false);
+  const [admissionStatus, setAdmissionStatus] = useState<any | null>(null);
+  const [savingStatus, setSavingStatus] = useState(false);
+
   const grades = [
     "All",
     "Pre-Nursery",
@@ -43,19 +49,75 @@ export function AdmissionsManagementPage() {
     "Grade 6",
     "Grade 7",
     "Grade 8",
-    "Grade 9",
-    "Grade 10",
-    "Grade 11 - Science",
-    "Grade 11 - Commerce",
-    "Grade 11 - Humanities",
-    "Grade 12 - Science",
-    "Grade 12 - Commerce",
-    "Grade 12 - Humanities",
   ];
 
   useEffect(() => {
     loadAdmissions();
   }, []);
+
+  useEffect(() => {
+    if (viewItem) {
+      checkParentPortal(viewItem.email);
+    } else {
+      setParentUser(null);
+      setAdmissionStatus(null);
+    }
+  }, [viewItem]);
+
+  async function checkParentPortal(email: string) {
+    setCheckingPortal(true);
+    try {
+      const userObj = await admissionService.findUserByEmail(email);
+      if (userObj) {
+        setParentUser(userObj);
+        const statusObj = await admissionService.getUserAdmissionStatus(userObj.uid);
+        setAdmissionStatus(
+          statusObj || {
+            status: "Submitted",
+            submittedDate: new Date().toISOString(),
+            notes: "Your inquiry is submitted. The admissions coordinator will verify documents next.",
+            steps: [
+              {
+                name: "Inquiry Submitted",
+                status: "completed",
+                date: new Date().toLocaleDateString(undefined, {
+                  month: "short",
+                  day: "numeric",
+                  year: "numeric",
+                }),
+              },
+              { name: "Document Verification", status: "current", date: "In Progress" },
+              { name: "Principal Interaction", status: "pending", date: "Pending Schedule" },
+              { name: "Fee Payment & Enrollment", status: "pending", date: "Pending Assessment" },
+            ],
+          }
+        );
+      } else {
+        setParentUser(null);
+        setAdmissionStatus(null);
+      }
+    } catch (error) {
+      console.error("Error checking parent portal", error);
+    } finally {
+      setCheckingPortal(false);
+    }
+  }
+
+  const handleSaveAdmissionStatus = async () => {
+    if (!parentUser || !admissionStatus) return;
+
+    setSavingStatus(true);
+    const toastId = toast.loading("Updating parent portal timeline...");
+    try {
+      await admissionService.updateAdmissionStatusForUser(parentUser.uid, admissionStatus);
+      toast.success("Progress timeline updated successfully!", { id: toastId });
+    } catch (error: any) {
+      console.error("Failed to update status", error);
+      toast.error(`Failed to update status timeline: ${error.message || error}`, { id: toastId });
+    } finally {
+      setSavingStatus(false);
+    }
+  };
 
   async function loadAdmissions() {
     try {
@@ -246,7 +308,7 @@ export function AdmissionsManagementPage() {
               initial={{ opacity: 0, scale: 0.95, y: 15 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 15 }}
-              className="fixed inset-0 m-auto max-w-lg h-fit max-h-[90vh] bg-white border rounded-3xl p-6 md:p-8 z-50 overflow-y-auto shadow-2xl space-y-6"
+              className="fixed inset-0 m-auto max-w-xl h-fit max-h-[90vh] bg-white border rounded-3xl p-6 md:p-8 z-50 overflow-y-auto shadow-2xl space-y-6"
             >
               {/* Header */}
               <div className="flex items-center justify-between border-b pb-4">
@@ -351,11 +413,129 @@ export function AdmissionsManagementPage() {
                     <span className="text-[10px] uppercase font-semibold text-muted-foreground block">
                       Queries / Message
                     </span>
-                    <p className="mt-2 text-navy-deep/80 leading-relaxed bg-white p-3 rounded-xl border max-h-36 overflow-y-auto">
+                    <p className="mt-2 text-navy-deep/80 leading-relaxed bg-white p-3 rounded-xl border max-h-36 overflow-y-auto whitespace-pre-wrap">
                       {viewItem.message || "No queries or messages provided."}
                     </p>
                   </div>
                 </div>
+
+                {/* Parent Portal Integration & Admission Progress Timeline */}
+                {checkingPortal ? (
+                  <div className="flex justify-center p-6 border-t border-border mt-4">
+                    <Loader2 className="h-5 w-5 animate-spin text-gold" />
+                    <span className="text-xs text-navy-deep/60 ml-2">Checking Parent Portal...</span>
+                  </div>
+                ) : parentUser ? (
+                  <div className="border-t border-border pt-4 mt-4 text-left space-y-4">
+                    <h4 className="font-display text-sm font-bold text-navy-deep flex items-center gap-1.5">
+                      <SlidersHorizontal className="h-4 w-4 text-gold" />
+                      Admission Progress &amp; Parent Portal
+                    </h4>
+                    <div className="bg-emerald-50/40 border border-emerald-100 rounded-xl p-3 text-[10px] text-emerald-800">
+                      Parent Account Connected: <strong>{parentUser.name}</strong> ({parentUser.email})
+                    </div>
+
+                    {/* Overall Status & Notes */}
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                      <div className="space-y-1.5 text-left">
+                        <label className="text-[10px] font-bold text-navy-deep uppercase block">Overall Status</label>
+                        <select
+                          value={admissionStatus?.status || ""}
+                          onChange={(e) => setAdmissionStatus({ ...admissionStatus, status: e.target.value })}
+                          className="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white focus:border-gold focus:outline-none"
+                        >
+                          <option value="Submitted">Submitted</option>
+                          <option value="Under Review">Under Review</option>
+                          <option value="Approved">Approved</option>
+                          <option value="Declined">Declined</option>
+                        </select>
+                      </div>
+                      <div className="space-y-1.5 text-left">
+                        <label className="text-[10px] font-bold text-navy-deep uppercase block">Submitted Date</label>
+                        <input
+                          type="text"
+                          value={admissionStatus?.submittedDate || ""}
+                          onChange={(e) => setAdmissionStatus({ ...admissionStatus, submittedDate: e.target.value })}
+                          className="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white focus:border-gold focus:outline-none"
+                        />
+                      </div>
+                    </div>
+
+                    <div className="space-y-1.5 text-left">
+                      <label className="text-[10px] font-bold text-navy-deep uppercase block">Parent Dashboard Notification / Notes</label>
+                      <textarea
+                        rows={3}
+                        value={admissionStatus?.notes || ""}
+                        onChange={(e) => setAdmissionStatus({ ...admissionStatus, notes: e.target.value })}
+                        className="w-full rounded-xl border border-border px-3 py-2 text-xs bg-white focus:border-gold focus:outline-none resize-none"
+                        placeholder="Inform parent about next steps..."
+                      />
+                    </div>
+
+                    {/* Timeline Steps Editor */}
+                    <div className="space-y-2">
+                      <label className="text-[10px] font-bold text-navy-deep uppercase block">Timeline Progress Steps</label>
+                      <div className="space-y-2 border border-border rounded-xl p-3 bg-ivory/10 max-h-48 overflow-y-auto">
+                        {admissionStatus?.steps?.map((step: any, idx: number) => (
+                          <div key={idx} className="border-b pb-2 last:border-b-0 last:pb-0 text-left space-y-1.5">
+                            <span className="text-[11px] font-semibold text-navy-deep">{step.name}</span>
+                            <div className="grid grid-cols-2 gap-2">
+                              <select
+                                value={step.status}
+                                onChange={(e) => {
+                                  const updatedSteps = [...admissionStatus.steps];
+                                  updatedSteps[idx] = { ...step, status: e.target.value };
+                                  setAdmissionStatus({ ...admissionStatus, steps: updatedSteps });
+                                }}
+                                className="rounded-lg border border-border px-2 py-1 text-[11px] bg-white focus:outline-none"
+                              >
+                                <option value="completed">Completed</option>
+                                <option value="current">Current (In Progress)</option>
+                                <option value="pending">Pending</option>
+                              </select>
+                              <input
+                                type="text"
+                                value={step.date}
+                                onChange={(e) => {
+                                  const updatedSteps = [...admissionStatus.steps];
+                                  updatedSteps[idx] = { ...step, date: e.target.value };
+                                  setAdmissionStatus({ ...admissionStatus, steps: updatedSteps });
+                                }}
+                                placeholder="e.g. Dec 12, 2026 / In Progress"
+                                className="rounded-lg border border-border px-2 py-1 text-[11px] focus:outline-none"
+                              />
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+
+                    <button
+                      onClick={handleSaveAdmissionStatus}
+                      disabled={savingStatus}
+                      className="w-full rounded-xl bg-gold py-2.5 text-xs font-bold uppercase tracking-wider text-navy-deep hover:bg-gold-soft transition-all active:scale-[0.98] disabled:opacity-50 cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      {savingStatus ? (
+                        <>
+                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          Saving Progress...
+                        </>
+                      ) : (
+                        "Save Progress Timeline"
+                      )}
+                    </button>
+                  </div>
+                ) : (
+                  <div className="border-t border-border pt-4 mt-4 text-left space-y-2">
+                    <h4 className="font-display text-sm font-bold text-navy-deep flex items-center gap-1.5">
+                      <SlidersHorizontal className="h-4.5 w-4.5 text-gold" />
+                      Admission Progress &amp; Parent Portal
+                    </h4>
+                    <div className="bg-amber-50/50 border border-amber-100 rounded-xl p-3 text-[10px] text-amber-800 leading-normal">
+                      No Parent Portal account registered for <strong>{viewItem.email}</strong>. Progress timeline updates will be available once the parent registers.
+                    </div>
+                  </div>
+                )}
               </div>
 
               {/* Actions Footer */}

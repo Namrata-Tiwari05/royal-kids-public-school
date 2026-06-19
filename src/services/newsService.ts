@@ -1,55 +1,127 @@
-import { collection, addDoc, getDocs, doc, deleteDoc, updateDoc } from "firebase/firestore";
+import {
+  collection,
+  addDoc,
+  getDocs,
+  doc,
+  deleteDoc,
+  updateDoc,
+  query,
+  orderBy,
+} from "firebase/firestore";
 import { db } from "@/lib/firebase";
-import { INITIAL_NEWS } from "@/data/newsData";
-import { getLocalStorage, setLocalStorage } from "@/utils/helpers";
+import { authService } from "./authService";
 
 export const newsService = {
-  getNews: async () => {
-    if (db) {
-      const snapshot = await getDocs(collection(db, "news"));
-      return snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+  getNews: async (includeHidden = false) => {
+    if (!db) {
+      throw new Error("Firestore is not initialized.");
     }
-    const localNews = getLocalStorage<any[]>("rk_db_news", INITIAL_NEWS);
-    // Auto-merge new additions from INITIAL_NEWS
-    const merged = [...localNews];
-    INITIAL_NEWS.forEach((initItem: any) => {
-      if (!merged.some((m: any) => m.id === initItem.id)) {
-        merged.push(initItem);
+
+    const q = query(collection(db, "news"), orderBy("date", "desc"));
+    const snapshot = await getDocs(q);
+    const dbNews = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+
+    // Deduplicate duplicate records (same title and image URL)
+    const unique: any[] = [];
+    dbNews.forEach((item: any) => {
+      const itemImg = item.thumbnailUrl || item.imageUrl || item.image || item.img || "";
+      if (!unique.some((u) => {
+        const uImg = u.thumbnailUrl || u.imageUrl || u.image || u.img || "";
+        return u.title.toLowerCase() === item.title.toLowerCase() && uImg === itemImg;
+      })) {
+        unique.push(item);
       }
     });
-    setLocalStorage("rk_db_news", merged);
-    return merged.sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+    const filtered = includeHidden ? unique : unique.filter((item: any) => item.status === "active");
+    return filtered.sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime());
+  },
+
+  getNewsPaginated: async (pageSize: number, lastVisibleDoc: any = null, includeHidden = false) => {
+    if (!db) {
+      throw new Error("Firestore is not initialized.");
+    }
+
+    const q = query(collection(db, "news"), orderBy("date", "desc"));
+    const snapshot = await getDocs(q);
+    const dbNews = snapshot.docs.map((doc) => ({ id: doc.id, ...doc.data() }));
+
+    // Deduplicate duplicate records (same title and image URL)
+    const unique: any[] = [];
+    dbNews.forEach((item: any) => {
+      const itemImg = item.thumbnailUrl || item.imageUrl || item.image || item.img || "";
+      if (!unique.some((u) => {
+        const uImg = u.thumbnailUrl || u.imageUrl || u.image || u.img || "";
+        return u.title.toLowerCase() === item.title.toLowerCase() && uImg === itemImg;
+      })) {
+        unique.push(item);
+      }
+    });
+
+    const filtered = includeHidden ? unique : unique.filter((item: any) => item.status === "active");
+    const sorted = filtered.sort((a: any, b: any) => new Date(b.date).getTime() - new Date(a.date).getTime());
+
+    let startIndex = 0;
+    if (lastVisibleDoc) {
+      const targetId = typeof lastVisibleDoc === "string" ? lastVisibleDoc : lastVisibleDoc.id;
+      const idx = sorted.findIndex((item) => item.id === targetId);
+      if (idx !== -1) {
+        startIndex = idx + 1;
+      }
+    }
+
+    const sliced = sorted.slice(startIndex, startIndex + pageSize);
+    const lastDoc = sliced.length > 0 ? sliced[sliced.length - 1].id : null;
+
+    return {
+      items: sliced,
+      lastDoc,
+    };
   },
 
   addNews: async (data: any) => {
-    if (db) {
-      const docRef = await addDoc(collection(db, "news"), data);
-      return { id: docRef.id, ...data };
+    if (!db) {
+      throw new Error("Firestore is not initialized.");
     }
-    const news = getLocalStorage<any[]>("rk_db_news", INITIAL_NEWS);
-    const newDoc = { id: `news_${Date.now()}`, ...data };
-    news.push(newDoc);
-    setLocalStorage("rk_db_news", news);
-    return newDoc;
+
+    const adminUser = authService.getCurrentUser();
+    const adminEmail = adminUser ? adminUser.email || adminUser.uid : "system";
+
+    const docData = {
+      ...data,
+      status: data.status || "active",
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+      createdBy: adminEmail,
+      updatedBy: adminEmail,
+    };
+
+    const docRef = await addDoc(collection(db, "news"), docData);
+    return { id: docRef.id, ...docData };
   },
 
   updateNews: async (id: string, data: any) => {
-    if (db) {
-      await updateDoc(doc(db, "news", id), data);
-      return;
+    if (!db) {
+      throw new Error("Firestore is not initialized.");
     }
-    let news = getLocalStorage<any[]>("rk_db_news", INITIAL_NEWS);
-    news = news.map((n: any) => (n.id === id ? { ...n, ...data } : n));
-    setLocalStorage("rk_db_news", news);
+
+    const adminUser = authService.getCurrentUser();
+    const adminEmail = adminUser ? adminUser.email || adminUser.uid : "system";
+
+    const updatedData = {
+      ...data,
+      updatedAt: new Date().toISOString(),
+      updatedBy: adminEmail,
+    };
+
+    await updateDoc(doc(db, "news", id), updatedData);
   },
 
   deleteNews: async (id: string) => {
-    if (db) {
-      await deleteDoc(doc(db, "news", id));
-      return;
+    if (!db) {
+      throw new Error("Firestore is not initialized.");
     }
-    let news = getLocalStorage<any[]>("rk_db_news", INITIAL_NEWS);
-    news = news.filter((n: any) => n.id !== id);
-    setLocalStorage("rk_db_news", news);
+
+    await deleteDoc(doc(db, "news", id));
   },
 };

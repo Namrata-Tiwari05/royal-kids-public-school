@@ -10,6 +10,9 @@ import {
   Upload,
   Calendar,
   Image as ImageIcon,
+  Eye,
+  EyeOff,
+  RefreshCw,
 } from "lucide-react";
 import { newsService } from "@/services/newsService";
 import { storageService } from "@/services/storageService";
@@ -20,6 +23,9 @@ import { SafeImage } from "@/components/ui/SafeImage";
 export function NewsManagementPage() {
   const [newsList, setNewsList] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
+  const [lastDoc, setLastDoc] = useState<any>(null);
+  const [hasMore, setHasMore] = useState(false);
 
   // Modal states
   const [modalOpen, setModalOpen] = useState(false);
@@ -34,18 +40,34 @@ export function NewsManagementPage() {
   const [isSaving, setIsSaving] = useState(false);
 
   useEffect(() => {
-    loadNews();
+    loadNews(true);
   }, []);
 
-  async function loadNews() {
+  async function loadNews(reset = false) {
     try {
-      const data = await newsService.getNews();
-      setNewsList(data);
+      if (reset) {
+        setLoading(true);
+      } else {
+        setLoadingMore(true);
+      }
+
+      const pageSize = 10;
+      const res = await newsService.getNewsPaginated(pageSize, reset ? null : lastDoc, true);
+
+      if (reset) {
+        setNewsList(res.items);
+      } else {
+        setNewsList((prev) => [...prev, ...res.items]);
+      }
+
+      setLastDoc(res.lastDoc);
+      setHasMore(res.items.length === pageSize);
     } catch (error) {
       console.error("Error loading news", error);
       toast.error("Failed to load news posts");
     } finally {
       setLoading(false);
+      setLoadingMore(false);
     }
   }
 
@@ -65,7 +87,7 @@ export function NewsManagementPage() {
     setDescription(item.description);
     setDate(item.date);
     setFile(null);
-    setFilePreview(item.image); // Load current image as preview
+    setFilePreview(item.thumbnailUrl || item.imageUrl || item.image); // Load current image as preview
     setModalOpen(true);
   };
 
@@ -91,24 +113,52 @@ export function NewsManagementPage() {
     }
 
     setIsSaving(true);
+    const toastId = toast.loading(editingItem ? "Updating announcement..." : "Publishing announcement...");
     try {
-      let downloadUrl = filePreview; // Default to current preview/url
+      let coverImg = editingItem?.img || editingItem?.imageUrl || editingItem?.image || "";
+      let coverImageUrl = editingItem?.imageUrl || editingItem?.image || editingItem?.img || "";
+      let coverImage = editingItem?.image || editingItem?.imageUrl || editingItem?.img || "";
+      let coverThumbnailUrl = editingItem?.thumbnailUrl || editingItem?.image || editingItem?.imageUrl || editingItem?.img || "";
+      let coverPublicId = editingItem?.publicId || "static_seed";
 
       if (file) {
         // Upload new cover
-        downloadUrl = await storageService.uploadImage(file, "news");
+        const uploadResult = await storageService.uploadImage(file, "news");
+        coverImg = uploadResult.img;
+        coverImageUrl = uploadResult.imageUrl;
+        coverImage = uploadResult.image;
+        coverThumbnailUrl = uploadResult.thumbnailUrl;
+        coverPublicId = uploadResult.publicId;
+
+        // Cleanup old image if applicable
+        if (editingItem && editingItem.image && !editingItem.image.includes("static_seed")) {
+          try {
+            await storageService.deleteImage(editingItem.image);
+          } catch (err) {
+            console.error("Failed to clean up old image", err);
+          }
+        }
       }
 
-      if (!downloadUrl) {
+      if (!coverImg && !file) {
         // Fallback default placeholder
-        downloadUrl = newsFallback;
+        coverImg = newsFallback;
+        coverImageUrl = newsFallback;
+        coverImage = newsFallback;
+        coverThumbnailUrl = newsFallback;
+        coverPublicId = "static_seed";
       }
 
       const newsData = {
         title,
         description,
         date,
-        image: downloadUrl,
+        img: coverImg,
+        imageUrl: coverImageUrl,
+        image: coverImage,
+        thumbnailUrl: coverThumbnailUrl,
+        publicId: coverPublicId,
+        status: editingItem?.status || "active",
       };
 
       if (editingItem) {
@@ -117,39 +167,70 @@ export function NewsManagementPage() {
         setNewsList((prev) =>
           prev.map((n) => (n.id === editingItem.id ? { ...n, ...newsData } : n)),
         );
-        toast.success("News post updated!");
+        toast.success("News post updated successfully!", { id: toastId });
       } else {
         // Add new
         const created = await newsService.addNews(newsData);
-        setNewsList((prev) => [...prev, created]);
-        toast.success("News article published!");
+        setNewsList((prev) => [created, ...prev]);
+        toast.success("News article published successfully!", { id: toastId });
       }
       setModalOpen(false);
     } catch (error: any) {
       console.error("Save failed", error);
-      toast.error(error.message || "Failed to save details");
+      toast.error(error.message || "Failed to save details", { id: toastId });
     } finally {
       setIsSaving(false);
     }
   };
 
-  const handleDelete = async (item: any) => {
-    if (!window.confirm(`Are you sure you want to delete "${item.title}"?`)) {
+  const handleToggleVisibility = async (item: any) => {
+    const newStatus = item.status === "hidden" ? "active" : "hidden";
+    const toastId = toast.loading("Updating visibility status...");
+
+    try {
+      await newsService.updateNews(item.id, { status: newStatus });
+      setNewsList((prev) =>
+        prev.map((n) => (n.id === item.id ? { ...n, status: newStatus } : n))
+      );
+      toast.success(
+        newStatus === "hidden" ? "News post hidden from website" : "News post restored to website",
+        { id: toastId }
+      );
+    } catch (error) {
+      console.error("Visibility toggle failed", error);
+      toast.error("Failed to update news visibility", { id: toastId });
+    }
+  };
+
+  const handleHardDelete = async (item: any) => {
+    if (
+      !window.confirm(
+        `WARNING: Are you sure you want to PERMANENTLY delete "${item.title}"? This will erase it from database storage. This action is irreversible.`
+      )
+    ) {
       return;
     }
 
+    const toastId = toast.loading("Deleting news article permanently...");
+
     try {
-      // 1. Delete image from Storage (if applicable)
-      await storageService.deleteImage(item.image);
+      // 1. Delete image from Storage
+      if (item.image && !item.image.includes("static_seed")) {
+        try {
+          await storageService.deleteImage(item.image);
+        } catch (err) {
+          console.error("Failed to delete image from storage", err);
+        }
+      }
 
       // 2. Delete document from Firestore
       await newsService.deleteNews(item.id);
 
       setNewsList((prev) => prev.filter((n) => n.id !== item.id));
-      toast.success("News article deleted successfully");
+      toast.success("News article permanently deleted from registry", { id: toastId });
     } catch (error) {
       console.error("Delete failed", error);
-      toast.error("Failed to delete news article");
+      toast.error("Failed to delete news article", { id: toastId });
     }
   };
 
@@ -161,13 +242,22 @@ export function NewsManagementPage() {
           <FileText className="h-5 w-5 text-gold" />
           News & Announcements ({newsList.length})
         </h3>
-        <button
-          onClick={handleOpenAdd}
-          className="inline-flex items-center gap-2 rounded-xl bg-gold px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-navy-deep hover:bg-gold-soft hover:shadow-md transition-all active:scale-[0.98] cursor-pointer"
-        >
-          <Plus className="h-4 w-4" />
-          Create Post
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => loadNews(true)}
+            className="p-2 border hover:bg-ivory rounded-xl text-navy-deep cursor-pointer"
+            title="Refresh Registry"
+          >
+            <RefreshCw className="h-4 w-4" />
+          </button>
+          <button
+            onClick={handleOpenAdd}
+            className="inline-flex items-center gap-2 rounded-xl bg-gold px-4 py-2.5 text-xs font-bold uppercase tracking-wider text-navy-deep hover:bg-gold-soft hover:shadow-md transition-all active:scale-[0.98] cursor-pointer"
+          >
+            <Plus className="h-4 w-4" />
+            Create Post
+          </button>
+        </div>
       </div>
 
       {/* News list */}
@@ -184,16 +274,29 @@ export function NewsManagementPage() {
           {newsList.map((item) => (
             <div
               key={item.id}
-              className="group bg-white border border-border rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all duration-300 flex flex-col md:flex-row items-stretch justify-between"
+              className="group bg-white border border-border rounded-2xl overflow-hidden shadow-sm hover:shadow-md transition-all duration-300 flex flex-col md:flex-row items-stretch justify-between relative"
             >
               {/* Cover Image */}
-              <div className="md:w-56 shrink-0 aspect-[16/10] md:aspect-auto overflow-hidden bg-ivory border-r">
+              <div className="md:w-56 shrink-0 aspect-[16/10] md:aspect-auto overflow-hidden bg-ivory border-r relative">
                 <SafeImage
-                  src={item.image}
+                  src={item.thumbnailUrl || item.imageUrl || item.image || newsFallback}
                   alt={item.title}
                   className="w-full h-full object-cover group-hover:scale-103 transition-transform duration-500"
                   aspectRatio="w-full h-full"
                 />
+
+                {/* Visibility status badge */}
+                <div className="absolute top-3 left-3 bg-black/60 backdrop-blur-md px-2.5 py-1 rounded-lg border border-white/10 text-[9px] uppercase tracking-wider font-bold text-white z-10">
+                  {item.status === "hidden" ? (
+                    <span className="text-rose-400 flex items-center gap-1">
+                      <EyeOff className="h-3 w-3" /> Hidden
+                    </span>
+                  ) : (
+                    <span className="text-emerald-400 flex items-center gap-1">
+                      <Eye className="h-3 w-3" /> Active
+                    </span>
+                  )}
+                </div>
               </div>
 
               {/* Text Info */}
@@ -217,6 +320,26 @@ export function NewsManagementPage() {
 
                 {/* Edit & Delete Action Panel */}
                 <div className="flex justify-end gap-5 mt-6 border-t pt-4 border-border/50">
+                  {/* Hide/Show Toggle */}
+                  <button
+                    onClick={() => handleToggleVisibility(item)}
+                    className={`inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer ${
+                      item.status === "hidden" ? "text-emerald-600 hover:text-emerald-700" : "text-amber-600 hover:text-amber-700"
+                    }`}
+                  >
+                    {item.status === "hidden" ? (
+                      <>
+                        <Eye className="h-3.5 w-3.5" />
+                        Show
+                      </>
+                    ) : (
+                      <>
+                        <EyeOff className="h-3.5 w-3.5" />
+                        Hide
+                      </>
+                    )}
+                  </button>
+
                   <button
                     onClick={() => handleOpenEdit(item)}
                     className="inline-flex items-center gap-1.5 text-xs text-navy hover:text-gold font-semibold cursor-pointer"
@@ -225,7 +348,7 @@ export function NewsManagementPage() {
                     Edit
                   </button>
                   <button
-                    onClick={() => handleDelete(item)}
+                    onClick={() => handleHardDelete(item)}
                     className="inline-flex items-center gap-1.5 text-xs text-red-600 hover:text-red-700 font-semibold cursor-pointer"
                     aria-label="Delete news post"
                   >
@@ -236,6 +359,26 @@ export function NewsManagementPage() {
               </div>
             </div>
           ))}
+
+          {/* Load More Button */}
+          {hasMore && (
+            <div className="flex justify-center mt-6">
+              <button
+                onClick={() => loadNews(false)}
+                disabled={loadingMore}
+                className="inline-flex items-center gap-2 rounded-xl border border-navy/15 bg-white px-5 py-2.5 text-xs font-bold text-navy-deep hover:bg-ivory hover:shadow-sm transition-all active:scale-[0.98] cursor-pointer disabled:opacity-50"
+              >
+                {loadingMore ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin text-gold" />
+                    Loading...
+                  </>
+                ) : (
+                  "Load More Articles"
+                )}
+              </button>
+            </div>
+          )}
         </div>
       )}
 

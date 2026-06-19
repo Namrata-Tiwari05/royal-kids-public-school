@@ -33,7 +33,7 @@ export function NotificationsPage() {
   const fetchNotifications = async (uid: string) => {
     try {
       const data = await admissionService.getUserNotifications(uid);
-      setNotifications(data || []);
+      setNotifications((data as Notification[]) || []);
     } catch (error) {
       console.error("Failed to load notifications", error);
       toast.error("Failed to load notifications list");
@@ -67,7 +67,9 @@ export function NotificationsPage() {
     if (unread.length === 0) return;
 
     try {
-      const promises = unread.map((n) => admissionService.markNotificationAsRead(currentUser.uid, n.id));
+      const promises = unread.map((n) =>
+        admissionService.markNotificationAsRead(currentUser.uid, n.id),
+      );
       await Promise.all(promises);
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
       toast.success("All notifications marked as read");

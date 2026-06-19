@@ -1,7 +1,18 @@
 import { motion, AnimatePresence } from "framer-motion";
 import { useEffect, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
-import { GraduationCap, ArrowRight, Menu, X, User, LogOut, LayoutDashboard, ChevronDown, Bell, Users } from "lucide-react";
+import {
+  GraduationCap,
+  ArrowRight,
+  Menu,
+  X,
+  User,
+  LogOut,
+  LayoutDashboard,
+  ChevronDown,
+  Bell,
+  Users,
+} from "lucide-react";
 import { ROUTES } from "@/constants/routes";
 import { useAuth } from "@/hooks/useAuth";
 import { toast } from "sonner";
@@ -25,6 +36,8 @@ export function Navbar() {
     { name: "Academics", path: ROUTES.ACADEMICS },
     { name: "Facilities", path: ROUTES.FACILITIES },
     { name: "Gallery", path: ROUTES.GALLERY },
+    { name: "Faculty", path: ROUTES.FACULTY },
+    { name: "News", path: ROUTES.NEWS },
     { name: "Admissions", path: ROUTES.ADMISSIONS },
     { name: "Contact", path: ROUTES.CONTACT },
   ];
@@ -148,27 +161,38 @@ export function Navbar() {
             <div className="relative">
               <button
                 onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-                className="flex items-center gap-2 rounded-full border border-navy-deep/20 px-3.5 py-1.5 hover:bg-navy-deep/5 transition-all duration-300 bg-white/40 backdrop-blur-sm cursor-pointer"
+                className={`flex items-center gap-2 rounded-full border transition-all duration-300 cursor-pointer ${
+                  currentUser.role === "admin"
+                    ? "border-gold/40 hover:bg-gold/10 bg-gold/5 px-3.5 py-1.5 text-gold"
+                    : "border-navy-deep/20 hover:bg-navy-deep/5 bg-white/40 backdrop-blur-sm px-3.5 py-1.5 text-navy-deep"
+                }`}
               >
-                <div className="flex h-7 w-7 items-center justify-center rounded-full bg-navy text-gold font-bold text-xs uppercase shadow-inner shrink-0">
+                <div className={`flex h-7 w-7 items-center justify-center rounded-full font-bold text-xs uppercase shadow-inner shrink-0 ${
+                  currentUser.role === "admin"
+                    ? "bg-gold text-navy-deep"
+                    : "bg-navy text-gold"
+                }`}>
                   {currentUser.displayName ? currentUser.displayName.charAt(0) : "U"}
                 </div>
-                <span className="text-xs font-semibold text-navy-deep truncate max-w-[120px]">
+                <span className="text-xs font-semibold truncate max-w-[120px]">
                   {currentUser.role === "admin"
-                    ? "👨💼 Admin"
+                    ? "Admin Logged In"
                     : `👤 ${currentUser.displayName ? currentUser.displayName.split(" ")[0] : "User"}`}
                 </span>
                 <ChevronDown
-                  className={`h-3.5 w-3.5 text-navy-deep/60 transition-transform duration-350 ${
-                    profileDropdownOpen ? "rotate-180" : ""
-                  }`}
+                  className={`h-3.5 w-3.5 transition-transform duration-355 ${
+                    currentUser.role === "admin" ? "text-gold" : "text-navy-deep/60"
+                  } ${profileDropdownOpen ? "rotate-180" : ""}`}
                 />
               </button>
 
               <AnimatePresence>
                 {profileDropdownOpen && (
                   <>
-                    <div className="fixed inset-0 z-40" onClick={() => setProfileDropdownOpen(false)} />
+                    <div
+                      className="fixed inset-0 z-40"
+                      onClick={() => setProfileDropdownOpen(false)}
+                    />
                     <motion.div
                       initial={{ opacity: 0, y: 10, scale: 0.95 }}
                       animate={{ opacity: 1, y: 0, scale: 1 }}
@@ -272,7 +296,7 @@ export function Navbar() {
               to={ROUTES.LOGIN}
               className="group inline-flex items-center gap-2 rounded-full bg-navy-deep px-6 py-2.5 text-sm font-semibold uppercase tracking-wider text-white shadow-[0_4px_15px_rgba(28,25,56,0.15)] hover:bg-navy hover:shadow-[0_8px_25px_rgba(28,25,56,0.25)] transition-all duration-300 active:scale-[0.97]"
             >
-              Portal Login
+              Login
               <ArrowRight className="h-4 w-4 transition-transform duration-300 group-hover:translate-x-1" />
             </Link>
           )}
@@ -326,10 +350,19 @@ export function Navbar() {
                       {currentUser.displayName ? currentUser.displayName.charAt(0) : "U"}
                     </div>
                     <div className="text-left overflow-hidden">
-                      <p className="text-xs font-bold text-navy-deep truncate">
-                        {currentUser.displayName}
+                      <div className="flex items-center gap-1.5">
+                        <p className="text-xs font-bold text-navy-deep truncate">
+                          {currentUser.displayName}
+                        </p>
+                        {currentUser.role === "admin" && (
+                          <span className="text-[9px] bg-gold/15 text-gold border border-gold/30 px-1.5 py-0.5 rounded font-bold uppercase tracking-wider shrink-0">
+                            Admin Active
+                          </span>
+                        )}
+                      </div>
+                      <p className="text-[10px] text-muted-foreground truncate">
+                        {currentUser.email}
                       </p>
-                      <p className="text-[10px] text-muted-foreground truncate">{currentUser.email}</p>
                     </div>
                   </div>
 
@@ -413,7 +446,7 @@ export function Navbar() {
                   onClick={() => setMobileMenuOpen(false)}
                   className="mt-2 inline-flex items-center justify-center gap-2 rounded-full bg-navy-deep text-white py-3 text-sm font-semibold tracking-wider uppercase"
                 >
-                  Portal Login
+                  Login
                   <ArrowRight className="h-4 w-4" />
                 </Link>
               )}
